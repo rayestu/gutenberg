@@ -44,11 +44,12 @@ describe("admin credentials", () => {
     for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
     return (await import("../src/lib/config")).adminCredentialsAreSafe();
   };
-  it("allows admin/admin only on localhost in development", async () => {
+  it("allows admin/admin only on localhost in development, or when the owner opts in", async () => {
     expect(await safe({ NODE_ENV: "development", APP_URL: "http://localhost:3000", ADMIN_PASSWORD: "admin" })).toBe(true);
     expect(await safe({ NODE_ENV: "production", APP_URL: "http://localhost:3000", ADMIN_PASSWORD: "admin" })).toBe(false);
     expect(await safe({ NODE_ENV: "development", APP_URL: "https://localhost.contoh.id", ADMIN_PASSWORD: "admin" })).toBe(false);
     expect(await safe({ NODE_ENV: "production", APP_URL: "https://contoh.id", ADMIN_PASSWORD: "kata-sandi-panjang" })).toBe(true);
+    expect(await safe({ NODE_ENV: "production", APP_URL: "https://contoh.id", ADMIN_PASSWORD: "", ADMIN_ALLOW_WEAK_PASSWORD: "1" })).toBe(true);
   });
 });
 

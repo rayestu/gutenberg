@@ -72,6 +72,8 @@ export function adminCredentialsAreSafe(): boolean {
     local = false;
   }
   if (local && process.env.NODE_ENV !== "production") return true;
+  // The owner can knowingly accept a weak password for a while.
+  if (process.env.ADMIN_ALLOW_WEAK_PASSWORD === "1") return true;
   return ADMIN_PASSWORD.length >= ADMIN_PASSWORD_MIN_LENGTH && ADMIN_PASSWORD.toLowerCase() !== ADMIN_USERNAME.toLowerCase();
 }
 
