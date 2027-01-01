@@ -35,9 +35,9 @@ export function SiteHeader() {
       <div className="container">
         <div className="header-top">
           <Link href="/" className="brand" aria-label="Buku Klasik Gratis — beranda">
-            <span className="brand-mark" aria-hidden="true">
-              BKG
-            </span>
+            {/* A plain file: next/image would start the Worker for it. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="brand-mark" src="/logo-kecil.png" width={32} height={48} alt="" />
             <span className="brand-text">
               <span className="brand-name">Buku Klasik Gratis</span>
               <span className="brand-sub">Buka akses buku gratis untuk Indonesia</span>

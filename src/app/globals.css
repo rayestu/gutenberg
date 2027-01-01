@@ -80,11 +80,8 @@ p { margin: 0 0 0.85em; }
 .brand { display: flex; align-items: center; gap: 10px; color: #111; min-width: 0; }
 .brand:hover { text-decoration: none; color: #111; }
 .brand-mark {
-  min-width: 48px; height: 38px; padding: 0 7px; flex: none;
-  border: 2px solid #3b3b3b; background: #fff;
-  display: grid; place-items: center;
-  font-family: var(--serif); font-weight: bold; font-size: 0.9rem; line-height: 1;
-  color: #222; white-space: nowrap;
+  display: block; width: 32px; height: 48px; flex: none;
+  box-shadow: 0 0 0 1px var(--header-border);
 }
 .brand-text { display: flex; flex-direction: column; min-width: 0; }
 .brand-name { font-family: var(--serif); font-size: 1.24rem; font-weight: bold; letter-spacing: 0.01em; line-height: 1.15; }
@@ -435,7 +432,7 @@ table.data td.actions { white-space: nowrap; }
   .menu-toggle { display: inline-flex; }
   .mobile-nav-panel { display: block; }
   .header-top { padding: 8px 0; gap: 10px; }
-  .brand-mark { min-width: 44px; height: 34px; font-size: 0.84rem; }
+  .brand-mark { width: 28px; height: 42px; }
   .brand-name { font-size: 1.02rem; }
   .brand-sub { font-size: 0.64rem; letter-spacing: 0.03em; }
 }

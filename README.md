@@ -1,3 +1,5 @@
+<img src="public/logo.png" alt="Logo Buku Klasik Gratis" width="120">
+
 # Buku Klasik Gratis
 
 Buku klasik domain publik dari Project Gutenberg, diterjemahkan ke Bahasa Indonesia secara gotong royong oleh kontributor dan asisten AI mereka. Gratis, tanpa iklan, tanpa akun.
