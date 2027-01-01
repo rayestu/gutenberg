@@ -1,13 +1,14 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "buku-klasik-gratis",
+  "account_id": "b984f3d9db65f333c1aa602ae02209b6",
   "main": "cloudflare/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "buku-klasik-gratis" }],
   // Create with: wrangler hyperdrive create … --caching-disabled, then paste the id. See docs/supabase-r2.md.
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "ISI_ID_HYPERDRIVE" }],
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "d10cb4ae52814da1b0bdf330b66c1416" }],
   "r2_buckets": [{ "binding": "BOOKS", "bucket_name": "buku-klasik-gratis" }],
   // Ties saved pages to the deploy they came from.
   "version_metadata": { "binding": "CF_VERSION" },
@@ -15,5 +16,5 @@
   // HEAVY_WORK=github: preparing, checking and building books runs in GitHub Actions
   // (.github/workflows/pekerjaan.yml) because the free plan allows 10 ms of CPU.
   // Public values only. Secrets: wrangler secret put ADMIN_PASSWORD, GITHUB_JOBS_TOKEN
-  "vars": { "APP_URL": "https://GANTI-DENGAN-ALAMAT-SITUS", "ADMIN_USERNAME": "admin", "HEAVY_WORK": "github" }
+  "vars": { "APP_URL": "https://buku-klasik-gratis.rayestu.workers.dev", "ADMIN_USERNAME": "admin", "HEAVY_WORK": "github" }
 }
