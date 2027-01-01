@@ -24,6 +24,7 @@ export interface BookData {
     author: string;
     language: string;
     genres: string[];
+    primaryGenre?: string | null;
     subjects: string[];
     description: string | null;
     gutenbergId: number;
@@ -44,13 +45,14 @@ export async function getAssembledBook(workId: number): Promise<BookData | null>
     author_text: string;
     language: string;
     genres: string[];
+    primary_genre: string | null;
     subjects: string[];
     description: string | null;
     gutenberg_id: number;
     original_year: number | null;
     original_year_label: string | null;
   }>(
-    `select w.id, w.slug, w.title, w.author_text, w.language, w.genres, w.subjects, w.description, e.gutenberg_id, w.original_year, w.original_year_label
+    `select w.id, w.slug, w.title, w.author_text, w.language, w.genres, w.primary_genre, w.subjects, w.description, e.gutenberg_id, w.original_year, w.original_year_label
        from works w join editions e on e.work_id = w.id and e.is_primary where w.id = $1`,
     [workId],
   );
@@ -102,6 +104,7 @@ export async function getAssembledBook(workId: number): Promise<BookData | null>
       author: displayAuthor(work.author_text),
       language: work.language,
       genres: work.genres ?? [],
+      primaryGenre: work.primary_genre,
       subjects: work.subjects ?? [],
       description: work.description,
       gutenbergId: work.gutenberg_id,

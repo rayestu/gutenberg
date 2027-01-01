@@ -98,7 +98,7 @@ function cleanInline(text: string): string {
     .replace(/\u00a0/g, " ")
     .replace(/[\u200b\u200c\u200d\ufeff]/g, "")
     .replace(/\s+/g, " ")
-    .replace(/_([^_]{1,200})_/g, "$1") // Gutenberg italics markers
+    .replace(/(^|[^_])_(?!_)/g, "$1") // Gutenberg italics markers, also across paragraphs
     .replace(/\s+([,.;:!?])/g, "$1")
     .trim();
 }
@@ -113,9 +113,37 @@ export function isHeadingText(text: string): boolean {
   return false;
 }
 
+/**
+ * Remove "[Illustration: …]" with its caption, also when it runs over several
+ * paragraphs. A chapter heading drawn inside the picture stays.
+ */
+export function dropIllustrations(text: string): string {
+  const open = /\[\s*(?:illustration|frontispiece)\b/gi;
+  let out = "";
+  let pos = 0;
+  let m: RegExpExecArray | null;
+  while ((m = open.exec(text))) {
+    let depth = 0;
+    let end = -1;
+    for (let i = m.index; i < text.length && i < m.index + 1500; i++) {
+      if (text[i] === "[") depth++;
+      else if (text[i] === "]" && --depth === 0) {
+        end = i + 1;
+        break;
+      }
+    }
+    if (end < 0) continue;
+    const heading = /^[ \t]*((?:chapter|book|part|letter)\s+(?:[IVXLC]+|\d+)\b[^\n\]]{0,80})/im.exec(text.slice(m.index, end));
+    out += text.slice(pos, m.index) + (heading ? `\n\n${heading[1].trim()}\n\n` : "");
+    pos = end;
+    open.lastIndex = end;
+  }
+  return out + text.slice(pos);
+}
+
 /** Parse cleaned source text into paragraphs with stable IDs. */
 export function parseParagraphs(cleanText: string): Paragraph[] {
-  const blocks = cleanText.split(/\n\s*\n+/);
+  const blocks = dropIllustrations(cleanText).split(/\n\s*\n+/);
   const out: Paragraph[] = [];
   let seenContent = false;
   for (const block of blocks) {

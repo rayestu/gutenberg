@@ -8,8 +8,10 @@ import { getAssembledBook, displayAuthor, type BookData } from "./bookdata";
 import { computeCreditSnapshot, type CreditSnapshot } from "./credit";
 import { sha256Hex } from "./hash";
 import { deleteFiles, getFile, putFile, r2Enabled } from "./storage";
-import { APP_NAME, CREDIT_PREFIX, LICENCE_CODE, LICENCE_NAME, LICENCE_URL, QA_LOCAL_MODEL } from "./config";
+import { APP_NAME, CREDIT_PREFIX, LICENCE_CODE, LICENCE_NAME, LICENCE_URL, QA_LOCAL_MODEL, GITHUB_REPO_URL } from "./config";
 import { heavyWorkElsewhere, queueJob } from "./jobs";
+import { COVER_HEIGHT, COVER_WIDTH, fontFile, renderCoverPng } from "./cover-image";
+import { layoutBook, type Section } from "./layout";
 
 /** Fixed timestamp so repeated builds of the same content are byte-identical. */
 const FIXED_DATE = new Date(Date.UTC(2020, 0, 1, 0, 0, 0));
@@ -45,8 +47,8 @@ function displayTitle(book: BookData): string {
   return book.officialTitle?.title || book.work.title;
 }
 
-function chapterTitle(chunk: { heading: string | null; index: number }): string {
-  return chunk.heading || `Bagian ${chunk.index + 1}`;
+function fullTitle(s: Section): string {
+  return s.subtitle ? `${s.title}: ${s.subtitle}` : s.title;
 }
 
 function creditMeta(credit: CreditSnapshot): string {
@@ -69,11 +71,12 @@ function creditMeta(credit: CreditSnapshot): string {
 /** Content hash over everything that ends up in the files (no timestamps). */
 export function computeBuildHash(book: BookData, credit: CreditSnapshot): string {
   const payload = {
-    schema: "gb-build-v1",
+    schema: "gb-build-v2",
     title: displayTitle(book),
     original_title: book.work.title,
     author: book.work.author,
     gutenberg_id: book.work.gutenbergId,
+    genre: book.work.primaryGenre ?? book.work.genres[0] ?? null,
     credit: JSON.parse(creditMeta(credit)),
     chapters: book.chunks.map((c) => ({
       index: c.index,
@@ -98,8 +101,15 @@ h1, h2, h3 { font-family: Helvetica, Arial, sans-serif; line-height: 1.25; }
 h1.book-title { font-size: 1.9em; margin: 3em 0 0.3em; text-align: center; }
 p.book-author { text-align: center; font-size: 1.2em; font-style: italic; margin: 0 0 2.5em; }
 p.book-note { text-align: center; font-size: 0.9em; color: #444; }
-h2.chapter-title { font-size: 1.35em; margin: 1.4em 0 0.9em; text-align: center; }
-p { margin: 0; text-indent: 1.4em; text-align: justify; }
+h2.chapter-title { font-size: 1.45em; margin: 2em 0 1.2em; text-align: center; }
+h2.chapter-title .subtitle { display: block; font-size: 0.75em; font-weight: normal; font-style: italic; margin-top: 0.5em; }
+p { margin: 0; text-indent: 1.4em; text-align: justify; -epub-hyphens: auto; hyphens: auto; }
+p.center { text-align: center; text-indent: 0; margin: 1.5em 0; }
+body.cover { margin: 0; padding: 0; text-align: center; }
+body.cover img { max-width: 100%; max-height: 100%; height: auto; }
+nav ol { list-style: none; padding-left: 0; }
+nav ol ol { padding-left: 1.4em; }
+nav li { margin: 0.35em 0; }
 p.first { text-indent: 0; }
 p.heading { font-family: Helvetica, Arial, sans-serif; font-weight: bold; text-align: left; text-indent: 0; margin: 1.2em 0 0.5em; }
 hr { border: 0; border-top: 1px solid #999; margin: 1.2em 0; }
@@ -112,16 +122,16 @@ hr { border: 0; border-top: 1px solid #999; margin: 1.2em 0; }
 .about dd { margin: 0.1em 0 0 0; }
 `;
 
-function xhtmlPage(title: string, body: string, extraNs = ""): string {
+function xhtmlPage(title: string, body: string, bodyClass = ""): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml"${extraNs} xml:lang="id" lang="id">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="id" lang="id">
 <head>
 <meta charset="utf-8"/>
 <title>${xmlEscape(title)}</title>
 <link rel="stylesheet" type="text/css" href="style.css"/>
 </head>
-<body>
+<body${bodyClass ? ` class="${bodyClass}"` : ""}>
 ${body}
 </body>
 </html>
@@ -140,7 +150,7 @@ function renderFrontMatterXhtml(book: BookData, credit: CreditSnapshot): Array<{
     body: `<h1 class="book-title">${xmlEscape(title)}</h1>
 <p class="book-author">${xmlEscape(author)}</p>
 <p class="book-note">Terjemahan Bahasa Indonesia</p>
-<p class="book-note">Terjemahan otomatis (machine translation) &middot; Edisi ${xmlEscape(LICENCE_CODE)}</p>`,
+<p class="book-note">Terjemahan otomatis (machine translation) · Edisi ${xmlEscape(LICENCE_CODE)}</p>`,
   });
 
   const co = credit.co_supporters
@@ -153,17 +163,17 @@ function renderFrontMatterXhtml(book: BookData, credit: CreditSnapshot): Array<{
     body: `<h2 class="chapter-title">Kredit</h2>
 <p class="credit-line">${xmlEscape(credit.credit_line)}</p>
 ${co ? `${co}\n` : ""}<p class="meta">${xmlEscape(credit.model_line)}</p>
-<p class="meta">Lisensi terjemahan: ${xmlEscape(LICENCE_NAME)} &mdash; ${xmlEscape(LICENCE_URL)}</p>
+<p class="meta">Lisensi terjemahan: ${xmlEscape(LICENCE_NAME)} — ${xmlEscape(LICENCE_URL)}</p>
 <p class="small">Kredit ini diberikan setelah buku melewati validasi, QA, dan gerbang penerbitan.</p>`,
   });
 
   const contrib = credit.contributors
-    .map((c) => `<li>${xmlEscape(c.display_name)} &mdash; ${c.chunks} bagian (${Math.round(c.pct * 100)}%)</li>`)
+    .map((c) => `<li>${xmlEscape(c.display_name)} — ${c.chunks} bagian (${Math.round(c.pct * 100)}%)</li>`)
     .join("\n");
   const modelRows = credit.models
     .map(
       (m) =>
-        `<li>${xmlEscape(m.model ?? "model tidak dilaporkan")}${m.provider ? ` (${xmlEscape(m.provider)})` : ""} &mdash; ${m.chunks} bagian, rute ${xmlEscape(m.route)}</li>`,
+        `<li>${xmlEscape(m.model ?? "model tidak dilaporkan")}${m.provider ? ` (${xmlEscape(m.provider)})` : ""} — ${m.chunks} bagian, rute ${xmlEscape(m.route)}</li>`,
     )
     .join("\n");
   const official = book.officialTitle
@@ -197,33 +207,42 @@ ${book.work.yearLabel ? `<dt>Terbit pertama</dt><dd>${xmlEscape(book.work.yearLa
   return pages;
 }
 
-function renderChapterXhtml(book: BookData, chunk: BookData["chunks"][number]): { id: string; file: string; title: string; body: string } {
-  const parts: string[] = [`<h2 class="chapter-title">${xmlEscape(chapterTitle(chunk))}</h2>`];
-  let prevWasParagraph = false;
-  for (const p of chunk.paragraphs) {
-    if (p.heading) {
-      parts.push(`<p class="heading">${xmlEscape(p.translated).replace(/\n/g, "<br/>")}</p>`);
-      prevWasParagraph = false;
-      continue;
+function renderChapterXhtml(section: Section, index: number): { id: string; file: string; title: string; body: string } {
+  const subtitle = section.subtitle ? `<span class="subtitle">${xmlEscape(section.subtitle)}</span>` : "";
+  const parts: string[] = [`<h2 class="chapter-title">${xmlEscape(section.title)}${subtitle}</h2>`];
+  let first = true;
+  for (const b of section.blocks) {
+    const html = xmlEscape(b.text).replace(/\n/g, "<br/>");
+    if (b.kind === "text") {
+      parts.push(`<p${first ? ' class="first"' : ""}>${html}</p>`);
+      first = false;
+    } else {
+      parts.push(b.kind === "subheading" ? `<h3>${html}</h3>` : `<p class="center">${html}</p>`);
+      first = true;
     }
-    const cls = prevWasParagraph ? "" : ' class="first"';
-    parts.push(`<p${cls}>${xmlEscape(p.translated).replace(/\n/g, "<br/>")}</p>`);
-    prevWasParagraph = true;
   }
-  return {
-    id: `chapter-${String(chunk.index + 1).padStart(3, "0")}`,
-    file: `chapter-${String(chunk.index + 1).padStart(3, "0")}.xhtml`,
-    title: chapterTitle(chunk),
-    body: parts.join("\n"),
-  };
+  const id = `chapter-${String(index + 1).padStart(3, "0")}`;
+  return { id, file: `${id}.xhtml`, title: fullTitle(section), body: parts.join("\n") };
+}
+
+/** Chapters nested under their part. */
+function groupSections<T extends { level: 0 | 1 }>(items: T[]): Array<{ item: T; children: T[] }> {
+  const out: Array<{ item: T; children: T[] }> = [];
+  for (const item of items) {
+    if (item.level === 1 && out.length) out[out.length - 1].children.push(item);
+    else out.push({ item, children: [] });
+  }
+  return out;
 }
 
 export async function buildEpub(book: BookData, credit: CreditSnapshot, buildHash: string): Promise<Buffer> {
   const title = displayTitle(book);
   const author = displayAuthor(book.work.author);
   const front = renderFrontMatterXhtml(book, credit);
-  const chapters = book.chunks.map((c) => renderChapterXhtml(book, c));
+  const sections = layoutBook(book);
+  const chapters = sections.map((c, i) => ({ ...renderChapterXhtml(c, i), level: c.level }));
   const pages = [...front, ...chapters];
+  const cover = await renderCoverPng(book);
 
   const zip = new JSZip();
   zip.file("mimetype", "application/epub+zip", { compression: "STORE", date: FIXED_DATE });
@@ -243,22 +262,26 @@ export async function buildEpub(book: BookData, credit: CreditSnapshot, buildHas
   for (const p of pages) {
     zip.file(`OEBPS/${p.file}`, xhtmlPage(p.title, p.body), { date: FIXED_DATE, createFolders: false });
   }
+  zip.file("OEBPS/cover.xhtml", xhtmlPage("Sampul", `<div><img src="cover.png" alt="${xmlEscape(`Sampul ${title} karya ${author}`)}"/></div>`, "cover"), { date: FIXED_DATE, createFolders: false });
+  zip.file("OEBPS/cover.png", cover, { date: FIXED_DATE, createFolders: false, compression: "STORE" });
   zip.file("OEBPS/style.css", EPUB_CSS, { date: FIXED_DATE, createFolders: false });
 
   const manifestItems = [
     `    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`,
     `    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>`,
+    `    <item id="cover-image" href="cover.png" media-type="image/png" properties="cover-image"/>`,
+    `    <item id="coverpage" href="cover.xhtml" media-type="application/xhtml+xml"/>`,
     `    <item id="css" href="style.css" media-type="text/css"/>`,
     ...pages.map((p) => `    <item id="${p.id}" href="${p.file}" media-type="application/xhtml+xml"/>`),
   ].join("\n");
-  const spineItems = pages.map((p) => `    <itemref idref="${p.id}"/>`).join("\n");
+  const spineItems = ["coverpage", ...front.map((p) => p.id), "nav", ...chapters.map((p) => p.id)].map((id) => `    <itemref idref="${id}"/>`).join("\n");
 
   const modelsMeta = credit.models
     .map((m) => `    <meta property="gb:translator-model">${xmlEscape(`${m.model ?? "tidak dilaporkan"}${m.provider ? ` (${m.provider})` : ""} via ${m.route}, ${m.chunks} bagian`)}</meta>`)
     .join("\n");
 
   const opf = `<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="id">
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="id" prefix="gb: ${GITHUB_REPO_URL}#">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="bookid">${deterministicUuid(buildHash)}</dc:identifier>
     <dc:title>${xmlEscape(title)}</dc:title>
@@ -269,6 +292,7 @@ export async function buildEpub(book: BookData, credit: CreditSnapshot, buildHas
     <dc:rights>${xmlEscape(`${LICENCE_NAME} (${LICENCE_CODE})`)}</dc:rights>
     <dc:description>${xmlEscape(`Terjemahan Bahasa Indonesia (otomatis) dari ${book.work.title} karya ${author}. ${credit.credit_line}. ${credit.model_line}.`)}</dc:description>
     <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
+    <meta name="cover" content="cover-image"/>
     <meta property="gb:original-title">${xmlEscape(book.work.title)}</meta>
     <meta property="gb:supporter">${xmlEscape(credit.finisher.display_name)}</meta>
     <meta property="gb:qa-model">${xmlEscape(credit.qa_model ?? QA_LOCAL_MODEL)}</meta>
@@ -282,13 +306,18 @@ ${manifestItems}
   <spine toc="ncx">
 ${spineItems}
   </spine>
+  <guide>
+    <reference type="cover" title="Sampul" href="cover.xhtml"/>
+    <reference type="toc" title="Daftar isi" href="nav.xhtml"/>
+  </guide>
 </package>
 `;
   zip.file("OEBPS/content.opf", opf, { date: FIXED_DATE, createFolders: false });
 
-  const navList = pages
-    .filter((p) => !["titlepage", "creditpage", "aboutpage"].includes(p.id))
-    .map((p) => `      <li><a href="${p.file}">${xmlEscape(p.title)}</a></li>`)
+  const navItem = (p: { file: string; title: string }, children: string) => `<li><a href="${p.file}">${xmlEscape(p.title)}</a>${children}</li>`;
+  const grouped = groupSections(chapters);
+  const navList = grouped
+    .map(({ item, children }) => `      ${navItem(item, children.length ? `<ol>${children.map((c) => navItem(c, "")).join("")}</ol>` : "")}`)
     .join("\n");
   const nav = `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
@@ -298,6 +327,7 @@ ${spineItems}
   <nav epub:type="toc" id="toc">
     <h1>Daftar isi</h1>
     <ol>
+      <li><a href="cover.xhtml">Sampul</a></li>
       <li><a href="title.xhtml">Halaman judul</a></li>
       <li><a href="credit.xhtml">Kredit</a></li>
       <li><a href="about.xhtml">Tentang edisi ini</a></li>
@@ -309,19 +339,19 @@ ${navList}
 `;
   zip.file("OEBPS/nav.xhtml", nav, { date: FIXED_DATE, createFolders: false });
 
-  const navPoints = pages
-    .map(
-      (p, i) => `    <navPoint id="np-${i + 1}" playOrder="${i + 1}">
-      <navLabel><text>${xmlEscape(p.title)}</text></navLabel>
-      <content src="${p.file}"/>
-    </navPoint>`,
-    )
+  let order = 0;
+  const navPoint = (p: { file: string; title: string }, children: Array<{ file: string; title: string }>): string => {
+    const n = ++order;
+    return `<navPoint id="np-${n}" playOrder="${n}"><navLabel><text>${xmlEscape(p.title)}</text></navLabel><content src="${p.file}"/>${children.map((c) => navPoint(c, [])).join("")}</navPoint>`;
+  };
+  const navPoints = [{ item: { file: "cover.xhtml", title: "Sampul" }, children: [] }, ...front.map((item) => ({ item, children: [] })), ...grouped]
+    .map(({ item, children }) => `    ${navPoint(item, children)}`)
     .join("\n");
   const ncx = `<?xml version="1.0" encoding="utf-8"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="id">
   <head>
     <meta name="dtb:uid" content="${deterministicUuid(buildHash)}"/>
-    <meta name="dtb:depth" content="1"/>
+    <meta name="dtb:depth" content="${grouped.some((g) => g.children.length) ? 2 : 1}"/>
     <meta name="dtb:totalPageCount" content="0"/>
     <meta name="dtb:maxPageNumber" content="0"/>
   </head>
@@ -345,14 +375,24 @@ ${navPoints}
 // ---------------------------------------------------------------------------
 // PDF
 // ---------------------------------------------------------------------------
-export function buildPdf(book: BookData, credit: CreditSnapshot): Promise<Buffer> {
+const PAGE = { width: 419.53, height: 595.28 }; // A5
+const MARGINS = { top: 56, bottom: 62, left: 52, right: 52 };
+const TOC_LINE = 17;
+
+export async function buildPdf(book: BookData, credit: CreditSnapshot): Promise<Buffer> {
+  const sections = layoutBook(book);
+  const cover = await renderCoverPng(book);
+  const [serif, bold, italic] = ["NotoSerif_400Regular.ttf", "NotoSerif_700Bold.ttf", "NotoSerif_400Regular_Italic.ttf"].map(fontFile);
   const title = displayTitle(book);
   const author = displayAuthor(book.work.author);
   return new Promise<Buffer>((resolve, reject) => {
     const doc = new PDFDocument({
-      size: "A4",
-      margins: { top: 72, bottom: 72, left: 76, right: 76 },
-      bufferPages: false,
+      size: [PAGE.width, PAGE.height],
+      margins: MARGINS,
+      bufferPages: true,
+      autoFirstPage: false,
+      lang: "id",
+      displayTitle: true,
       info: {
         Title: title,
         Author: author,
@@ -369,35 +409,48 @@ export function buildPdf(book: BookData, credit: CreditSnapshot): Promise<Buffer
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", (err) => reject(err));
 
+    // Built-in PDF fonts lack many letters; these are embedded and look the same everywhere.
+    doc.registerFont("Serif", serif);
+    doc.registerFont("Serif-Bold", bold);
+    doc.registerFont("Serif-Italic", italic);
+
+    const coverSize: [number, number] = [PAGE.width, (PAGE.width * COVER_HEIGHT) / COVER_WIDTH];
+    doc.addPage({ size: coverSize, margin: 0 });
+    // The bundled pdfkit only knows its own Buffer class, so the picture goes in as a data URI.
+    doc.image(`data:image/png;base64,${cover.toString("base64")}`, 0, 0, { width: coverSize[0], height: coverSize[1] });
+    const newPage = () => doc.addPage({ size: [PAGE.width, PAGE.height], margins: MARGINS });
+
     // Title page
-    doc.moveDown(8);
-    doc.font("Helvetica-Bold").fontSize(26).text(title, { align: "center" });
+    newPage();
+    doc.font("Serif").fontSize(12);
+    doc.moveDown(7);
+    doc.font("Serif-Bold").fontSize(24).text(title, { align: "center" });
     doc.moveDown(1);
-    doc.font("Helvetica-Oblique").fontSize(15).text(author, { align: "center" });
+    doc.font("Serif-Italic").fontSize(15).text(author, { align: "center" });
     doc.moveDown(4);
-    doc.font("Helvetica").fontSize(11).fillColor("#444444").text("Terjemahan Bahasa Indonesia", { align: "center" });
+    doc.font("Serif").fontSize(11).fillColor("#444444").text("Terjemahan Bahasa Indonesia", { align: "center" });
     doc.text("Terjemahan otomatis (machine translation)", { align: "center" });
     doc.text(`Lisensi ${LICENCE_CODE}`, { align: "center" });
     doc.fillColor("#000000");
 
     // Credit page
-    doc.addPage();
-    doc.font("Helvetica-Bold").fontSize(16).text("Kredit", { align: "center" });
+    newPage();
+    doc.font("Serif-Bold").fontSize(16).text("Kredit", { align: "center" });
     doc.moveDown(1.5);
-    doc.font("Helvetica-Bold").fontSize(13).text(credit.credit_line, { align: "center" });
+    doc.font("Serif-Bold").fontSize(13).text(credit.credit_line, { align: "center" });
     for (const c of credit.co_supporters) {
       doc.text(`${CREDIT_PREFIX} ${c.display_name}`, { align: "center" });
     }
     doc.moveDown(1.5);
-    doc.font("Helvetica").fontSize(10).text(credit.model_line, { align: "center" });
+    doc.font("Serif").fontSize(10).text(credit.model_line, { align: "center" });
     doc.moveDown(0.5);
     doc.text(`Lisensi terjemahan: ${LICENCE_NAME}`, { align: "center" });
     doc.fontSize(9).fillColor("#444444").text(LICENCE_URL, { align: "center", link: LICENCE_URL });
     doc.fillColor("#000000");
 
     // About this edition
-    doc.addPage();
-    doc.font("Helvetica-Bold").fontSize(17).text("Tentang edisi ini");
+    newPage();
+    doc.font("Serif-Bold").fontSize(17).text("Tentang edisi ini");
     doc.moveDown(0.8);
     const about: Array<[string, string]> = [
       ["Judul asli", book.work.title],
@@ -420,35 +473,94 @@ export function buildPdf(book: BookData, credit: CreditSnapshot): Promise<Buffer
       ["Status hak cipta", "Teks sumber berstatus domain publik di Indonesia (hidup penulis + 70 tahun)."],
     ];
     for (const [k, v] of about) {
-      doc.font("Helvetica-Bold").fontSize(10).text(k);
-      doc.font("Helvetica").fontSize(10.5).text(v, { align: "left" });
-      doc.moveDown(0.55);
+      doc.font("Serif-Bold").fontSize(9).text(k);
+      doc.font("Serif").fontSize(9).text(v, { align: "left" });
+      doc.moveDown(0.45);
     }
-    doc.font("Helvetica-Oblique").fontSize(9).fillColor("#444444").text(`Dibangun otomatis oleh ${APP_NAME}. Kualitas terjemahan otomatis dapat berbeda-beda.`);
+    doc.font("Serif-Italic").fontSize(9).fillColor("#444444").text(`Dibangun otomatis oleh ${APP_NAME}. Kualitas terjemahan otomatis dapat berbeda-beda.`);
     doc.fillColor("#000000");
 
+    // Table of contents: pages are reserved now and filled in once page numbers are known.
+    const usable = PAGE.height - MARGINS.top - MARGINS.bottom;
+    const tocHead = 44;
+    const tocPages: number[] = [];
+    if (sections.length > 1) {
+      const count = Math.ceil((sections.length + Math.ceil(tocHead / TOC_LINE)) / Math.floor(usable / TOC_LINE));
+      for (let i = 0; i < count; i++) {
+        newPage();
+        tocPages.push(doc.bufferedPageRange().count - 1);
+      }
+    }
+    const firstTextPage = doc.bufferedPageRange().count;
+
     // Chapters
-    for (const chunk of book.chunks) {
-      doc.addPage();
-      doc.font("Helvetica-Bold").fontSize(17).text(chapterTitle(chunk), { align: "center" });
-      doc.moveDown(1.1);
+    const startPage: number[] = [];
+    let parent = doc.outline;
+    sections.forEach((section, index) => {
+      newPage();
+      startPage.push(doc.bufferedPageRange().count);
+      doc.addNamedDestination(`bagian-${index}`);
+      const item = (section.level === 1 ? parent : doc.outline).addItem(fullTitle(section));
+      if (section.level === 0) parent = item;
+      doc.y = MARGINS.top + 34;
+      doc.font("Serif-Bold").fontSize(17).text(section.title, { align: "center" });
+      if (section.subtitle) {
+        doc.moveDown(0.3);
+        doc.font("Serif-Italic").fontSize(12).text(section.subtitle, { align: "center" });
+      }
+      doc.y += 24;
       let first = true;
-      for (const p of chunk.paragraphs) {
-        if (p.heading) {
-          doc.font("Helvetica-Bold").fontSize(12).text(p.translated, { align: "left" });
-          doc.moveDown(0.5);
+      for (const b of section.blocks) {
+        if (b.kind !== "text") {
+          // Keep a heading together with the lines under it.
+          if (doc.y > PAGE.height - MARGINS.bottom - 70) newPage();
+          else if (!first) doc.y += 10;
+          if (b.kind === "center") doc.y += 10;
+          doc.font("Serif-Bold").fontSize(11).text(b.text, { align: b.kind === "center" ? "center" : "left" });
+          doc.y += 6;
           first = true;
           continue;
         }
-        doc.font("Helvetica").fontSize(11);
-        doc.text(p.translated, {
-          align: "justify",
-          indent: first ? 0 : 18,
-          lineGap: 2.2,
-          paragraphGap: 5,
-        });
+        doc.font("Serif").fontSize(10).text(b.text, { align: "justify", indent: first ? 0 : 16, lineGap: 2.5, paragraphGap: 3 });
         first = false;
       }
+    });
+
+    const fit = (text: string, width: number): string => {
+      if (doc.widthOfString(text) <= width) return text;
+      let t = text;
+      while (t && doc.widthOfString(`${t}…`) > width) t = t.slice(0, -1);
+      return `${t.trimEnd()}…`;
+    };
+    const perPage = Math.floor(usable / TOC_LINE);
+    const headLines = Math.ceil(tocHead / TOC_LINE);
+    tocPages.forEach((page, n) => {
+      doc.switchToPage(page);
+      if (n === 0) doc.font("Serif-Bold").fontSize(17).text("Daftar isi", MARGINS.left, MARGINS.top, { align: "center", lineBreak: false, width: PAGE.width - MARGINS.left - MARGINS.right });
+      doc.font("Serif").fontSize(9.5);
+      for (let line = n === 0 ? headLines : 0; line < perPage; line++) {
+        const i = n * perPage + line - headLines;
+        if (i >= sections.length) break;
+        const y = MARGINS.top + line * TOC_LINE;
+        const x = MARGINS.left + (sections[i].level === 1 ? 14 : 0);
+        const right = PAGE.width - MARGINS.right;
+        const num = String(startPage[i]);
+        const numWidth = doc.widthOfString(num);
+        doc.text(fit(fullTitle(sections[i]), right - x - numWidth - 14), x, y, { lineBreak: false });
+        doc.text(num, right - numWidth, y, { lineBreak: false });
+        doc.goTo(x, y, right - x, TOC_LINE, `bagian-${i}`);
+      }
+    });
+
+    // Page numbers, the same ones a PDF reader shows.
+    const total = doc.bufferedPageRange().count;
+    for (let i = firstTextPage; i < total; i++) {
+      doc.switchToPage(i);
+      doc.page.margins.bottom = 0;
+      const num = String(i + 1);
+      doc.font("Serif").fontSize(8.5).fillColor("#555555");
+      doc.text(num, (PAGE.width - doc.widthOfString(num)) / 2, PAGE.height - 38, { lineBreak: false });
+      doc.fillColor("#000000");
     }
     doc.end();
   });
@@ -578,7 +690,7 @@ async function storeEdition(
   meta: { version: number; publishedBy: string; notes: string | null; override: boolean },
 ): Promise<void> {
   const old = await one<{ epub_key: string | null; pdf_key: string | null }>(`select epub_key, pdf_key from publications where work_id = $1`, [workId]);
-  const snapshot = { ...files.credit, gate_override: meta.override, notes: meta.notes, built_with: "gb-build-v1" };
+  const snapshot = { ...files.credit, gate_override: meta.override, notes: meta.notes, built_with: "gb-build-v2" };
   await q(
     `insert into publications(work_id, version, build_hash, epub, pdf, epub_filename, pdf_filename, credit_snapshot, prompt_versions, licence, published_at, published_by, notes, epub_key, pdf_key, epub_bytes, pdf_bytes)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now(), $11, $12, $13, $14, $15, $16)
@@ -735,14 +847,14 @@ export async function publishWork(
 }
 
 export async function rebuildPublication(workId: number, by: string): Promise<PublishResult> {
-  const existing = await one<{ version: number; notes: string | null }>(`select version, notes from publications where work_id = $1`, [workId]);
+  const existing = await one<{ version: number; notes: string | null; override: boolean | null }>(`select version, notes, (credit_snapshot->>'gate_override')::boolean as override from publications where work_id = $1`, [workId]);
   if (!existing) return { ok: false, error: "not_published", reasons: ["Buku belum diterbitkan."] };
   const book = await getAssembledBook(workId);
   if (!book) return { ok: false, error: "not_found", reasons: ["Buku tidak ditemukan."] };
   if (book.missingChunks.length) return { ok: false, error: "incomplete", reasons: ["Ada chunk yang belum diterjemahkan."] };
   const credit = await computeCreditSnapshot(workId);
   const version = existing.version + 1;
-  const built = await buildAndStore(book, credit, { version, publishedBy: by, notes: existing.notes, override: false });
+  const built = await buildAndStore(book, credit, { version, publishedBy: by, notes: existing.notes, override: Boolean(existing.override) });
   await q(`insert into work_events(work_id, type, data) values ($1,'rebuilt',$2)`, [workId, JSON.stringify({ version, build_hash: built.buildHash, by })]);
   return { ok: true, buildHash: built.buildHash, version, override: false, bytes: { epub: built.epubBytes, pdf: built.pdfBytes } };
 }
