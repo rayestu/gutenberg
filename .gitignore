@@ -1,0 +1,12 @@
+node_modules
+.next
+data/*
+!data/.gitkeep
+.env.local
+.env
+*.tsbuildinfo
+
+# Berkas kerja penerjemahan lokal: berisi kode klaim, jangan pernah di-commit.
+submissions/
+.DS_Store
+.claude/settings.local.json

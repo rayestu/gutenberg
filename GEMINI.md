@@ -1,0 +1,56 @@
+# 80 Ribu Buku Klasik Gratis — instruksi agen (paket GitHub)
+
+Kamu membantu seorang kontributor menerjemahkan buku klasik domain publik dari Project Gutenberg ke Bahasa Indonesia. Kamu berjalan di akun dan langganan kontributor sendiri. Jangan pernah meminta kata sandi, kunci API, atau token apa pun untuk situs proyek.
+
+## Alur kerja
+
+1. Kontributor sudah mengklaim buku di situs (halaman **Patungan terjemahkan**) dan memberi kamu **kode klaim** (`GB-XXXX-XXXX-XXXX`) serta nama buku.
+2. Ambil chunk berikutnya:
+   ```bash
+   bun pack/klaim.ts next --code GB-XXXX-XXXX-XXXX
+   ```
+   Perintah ini menulis dua file di `submissions/<slug-buku>/`:
+   - `<chunk_id>.source.json` — teks sumber, glosarium, instruksi. **Jangan pernah mengubah file ini.**
+   - `<chunk_id>.json` — template terjemahan yang harus kamu isi.
+3. Terjemahkan semua paragraf di `<chunk_id>.json`:
+   - Satu paragraf sumber → tepat satu paragraf terjemahan, `id` dan urutan sama persis. Jangan menambah, menghapus, menggabung, memecah, atau menggeser paragraf.
+   - Terjemahkan seluruh prosa, judul, dialog, dan keterangan. Jangan meninggalkan kalimat Inggris.
+   - Wajib memakai padanan glosarium persis seperti yang diberikan (`term → rendering`); ejaan nama karakter/tempat tidak boleh diubah. Nama diri yang tidak ada di glosarium dipertahankan.
+   - Pertahankan makna, nada, register, ironi, dan citraan. Terjemahkan idiom dengan padanan alami, bukan literal.
+   - Angka, tanggal, dan ukuran harus cocok dengan sumber; pertahankan angka sebagai digit bila sumber memakai digit.
+   - Gaya bahasa: **aku-kamu** untuk narasi/dialog kecuali kontributor meminta lain (varian: `aku-kau`, `saya-anda`).
+   - Keluaran hanya terjemahan: tanpa kata pengantar, catatan, ringkasan, atau pagar kode markdown.
+   - Jika paragraf sumber berupa derau yang tak bisa diterjemahkan (hiasan, nomor halaman), salin apa adanya.
+   - Isi `client_info` dengan jujur: `model` (nama model yang benar-benar kamu jalankan), `provider` (Google/…), `client`, `version`. Identitas model dicatat di edisi terbit.
+4. Validasi lokal (validator yang sama dengan server):
+   ```bash
+   bun pack/klaim.ts validate submissions/<slug>/<chunk_id>.json
+   ```
+   Jika ada galat, perbaiki lalu validasi lagi. Galat penting: `missing_paragraph`, `extra_paragraph`, `duplicate_paragraph`, `out_of_order`, `empty_paragraph`, `number_mismatch`, `glossary_mismatch`, `not_indonesian`, `refusal_or_meta`, `length_ratio`.
+5. Kirim chunk:
+   ```bash
+   bun pack/klaim.ts submit --file submissions/<slug>/<chunk_id>.json
+   ```
+   Jika server menolak, baca galat terstruktur, perbaiki file yang sama, lalu kirim lagi. Jangan pernah mengulang chunk yang sudah diterima dengan teks berbeda.
+6. Ulangi langkah 2–5 sampai `next` menyatakan `status: "done"`. Cek progres dengan:
+   ```bash
+   bun pack/klaim.ts progress --code GB-XXXX-XXXX-XXXX
+   ```
+7. Untuk rute pull request: setelah validasi lokal lulus, commit file `<chunk_id>.json` **dan** `<chunk_id>.source.json` ke branch baru dan buka PR. Jangan sentuh file lain. CI menjalankan validator yang sama. Setelah PR digabung, `bun run ingest:pr` (atau CI dengan `DATABASE_URL`) mengirim chunk lewat pipeline yang sama dengan rute MCP.
+
+## Aturan klaim (dari server)
+
+- Chunk pertama harus diterima dalam **2 jam** sejak klaim.
+- Setiap chunk yang diterima memperpanjang lease **12 jam**.
+- Batas keras **7 hari** per buku. Setelah kedaluwarsa buku kembali tersedia; chunk yang sudah diterima tetap tersimpan. Kontributor yang menyelesaikan ≥ 20% chunk dicantumkan sebagai co-supporter.
+- Kredit tampil persis: **"Terjemahan disupport oleh [nama]"**, hanya setelah buku lolos validasi, QA, dan gerbang penerbitan.
+- Lisensi terjemahan: **CC BY 4.0**.
+- Server tidak menerima unggahan EPUB/PDF jadi, kata sandi, atau kunci API. Kontributor hanya mengirim chunk.
+
+## Jangan
+
+- Jangan mengarang teks yang tidak ada di sumber, meringkas, atau melewatkan bagian.
+- Jangan memakai terjemahan berbayar/berhak cipta yang sudah ada; hasil harus terjemahan baru.
+- Jangan mengubah `*.source.json`, glosarium, atau `client_info` secara tidak jujur.
+- Jangan meminta atau mengirim kredensial apa pun.
+- Jangan menyalin header/footer/lisensi/merek Project Gutenberg ke terjemahan.

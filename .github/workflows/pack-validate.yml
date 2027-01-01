@@ -1,0 +1,63 @@
+name: Paket GitHub — validasi & ingest
+
+on:
+  pull_request:
+    paths:
+      - "submissions/**"
+  push:
+    branches: [main]
+    paths:
+      - "submissions/**"
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Pasang dependensi
+        run: bun install --frozen-lockfile
+      - name: Validasi semua kiriman chunk
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          files=(submissions/**/*.json)
+          found=0
+          for f in "${files[@]}"; do
+            case "$f" in
+              *.source.json) continue ;;
+            esac
+            found=1
+            echo "→ $f"
+            bun pack/klaim.ts validate "$f"
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "Tidak ada file terjemahan di submissions/."
+          fi
+
+  ingest:
+    # Hanya setelah PR digabung ke main; butuh rahasia DATABASE_URL.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Pasang dependensi
+        run: bun install --frozen-lockfile
+      - name: Ingest kiriman yang baru digabung
+        run: |
+          if [ -z "${DATABASE_URL}" ]; then
+            echo "::warning::Rahasia DATABASE_URL belum diatur; ingest dilewati. Jalankan 'bun run ingest:pr' secara manual."
+            exit 0
+          fi
+          bun run ingest:pr
