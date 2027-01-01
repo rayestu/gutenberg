@@ -246,6 +246,17 @@ describe("claims, leases, resume and credit (DB integration)", () => {
     expect(credit.co_supporter_lines).toHaveLength(1);
   }, 60_000);
 
+  it("allows at most five books in one claim", async (ctx) => {
+    if (!dbAvailable) return ctx.skip();
+    const ids: number[] = [];
+    for (let i = 0; i < 6; i++) ids.push(await makeWork(1, `batas-${i}`));
+    const user = await makeUser("batas");
+    const six = await createClaim({ userId: user, mode: "multi", workIds: ids, acceptLicence: true });
+    expect(six).toMatchObject({ ok: false, error: "invalid_selection" });
+    const five = await createClaim({ userId: user, mode: "multi", workIds: ids.slice(0, 5), acceptLicence: true });
+    expect(five.ok).toBe(true);
+  });
+
   it("keeps queued books in a multi-book claim alive and closes the claim when they lapse", async (ctx) => {
     if (!dbAvailable) return ctx.skip();
     const a = await makeWork(2, "antre-a");

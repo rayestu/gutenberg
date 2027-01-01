@@ -180,7 +180,7 @@ export default async function HomePage() {
               <div className="stepnum">1</div>
               <h3>Pilih buku &amp; klaim</h3>
               <p>
-                Pilih satu buku, beberapa buku, atau paket 100 buku. Kamu tidak perlu akun; cukup tulis nama yang ingin
+                Pilih satu buku, atau sampai lima sekaligus. Kamu tidak perlu akun; cukup tulis nama yang ingin
                 ditampilkan di kredit.
               </p>
             </div>

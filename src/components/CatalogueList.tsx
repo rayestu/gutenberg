@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { WorkCard } from "@/lib/catalogue";
 import { BookCover } from "@/components/BookCover";
 import { formatNumber, estimateWork } from "@/lib/format";
+import { MAX_BOOKS_PER_CLAIM } from "@/lib/limits";
 
 interface PickedSummary {
   id: number;
@@ -21,7 +22,7 @@ function loadStored(): PickedSummary[] {
     const raw = window.sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.slice(0, 20) : [];
+    return Array.isArray(parsed) ? parsed.slice(0, MAX_BOOKS_PER_CLAIM) : [];
   } catch {
     return [];
   }
@@ -29,7 +30,7 @@ function loadStored(): PickedSummary[] {
 
 function saveStored(items: PickedSummary[]) {
   try {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, 20)));
+    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, MAX_BOOKS_PER_CLAIM)));
   } catch {
     /* ignore quota errors */
   }
@@ -52,7 +53,7 @@ export function CatalogueList({ items }: { items: WorkCard[] }) {
       if (exists) {
         next = prev.filter((p) => p.id !== card.id);
       } else {
-        if (prev.length >= 20) return prev;
+        if (prev.length >= MAX_BOOKS_PER_CLAIM) return prev;
         next = [
           ...prev,
           {
@@ -167,6 +168,7 @@ export function CatalogueList({ items }: { items: WorkCard[] }) {
                       <input
                         type="checkbox"
                         checked={isChecked}
+                        disabled={!isChecked && picked.length >= MAX_BOOKS_PER_CLAIM}
                         onChange={() => toggle(card)}
                         aria-label={`Pilih ${displayTitle}`}
                       />
@@ -190,7 +192,7 @@ export function CatalogueList({ items }: { items: WorkCard[] }) {
               <strong>{picked.length} buku dipilih</strong>
               {totalWords > 0 ? ` · ± ${formatNumber(totalWords)} kata` : ""}
               {totalTokens > 0 ? ` · estimasi ± ${formatNumber(totalTokens)} token` : ""}
-              {picked.length >= 20 ? " (batas 20 buku tercapai)" : ""}
+              {picked.length >= MAX_BOOKS_PER_CLAIM ? ` (maksimal ${MAX_BOOKS_PER_CLAIM} buku per klaim)` : ""}
             </div>
             <div className="sticky-pick-actions">
               <button type="button" className="btn btn-secondary btn-small" onClick={clear}>

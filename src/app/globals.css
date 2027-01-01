@@ -313,8 +313,7 @@ p { margin: 0 0 0.85em; }
 .wizard-step .hint { font-size: 0.88rem; color: var(--muted); margin-bottom: 10px; }
 
 .choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.choice-grid-3 { grid-template-columns: repeat(3, 1fr); }
-@media (max-width: 640px) { .choice-grid, .choice-grid-3 { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .choice-grid { grid-template-columns: 1fr; } }
 .choice {
   display: block; border: 1px solid var(--border); background: #fbfaf5; padding: 11px 13px; cursor: pointer;
 }

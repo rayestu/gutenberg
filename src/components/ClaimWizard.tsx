@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CopyButton } from "./CopyButton";
+import { MAX_BOOKS_PER_CLAIM } from "@/lib/limits";
 
 export interface PickItem {
   id: number;
@@ -23,7 +24,7 @@ export interface PickItem {
   genre: string | null;
 }
 
-type Mode = "single" | "multi" | "pack100";
+type Mode = "single" | "multi";
 type Route = "mcp" | "github";
 
 interface ClaimOk {
@@ -44,7 +45,7 @@ interface Conflict {
   leaseRemainingMs: number;
 }
 
-const MODE_LABEL: Record<Mode, string> = { single: "Satu buku", multi: "Beberapa buku", pack100: "Paket 100" };
+const MODE_LABEL: Record<Mode, string> = { single: "Satu buku", multi: "Beberapa buku" };
 
 function formatNum(n: number | null | undefined): string {
   if (n == null) return "-";
@@ -80,7 +81,7 @@ export function ClaimWizard({
   githubRepoUrl: string;
 }) {
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [selected, setSelected] = useState<PickItem[]>(Array.isArray(initialSelected) ? initialSelected.slice(0, 20) : []);
+  const [selected, setSelected] = useState<PickItem[]>(Array.isArray(initialSelected) ? initialSelected.slice(0, MAX_BOOKS_PER_CLAIM) : []);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PickItem[]>(Array.isArray(initialResults) ? initialResults : []);
   const [total, setTotal] = useState(Number.isFinite(initialTotal) ? initialTotal : 0);
@@ -137,7 +138,7 @@ export function ClaimWizard({
     }
     setSelected((prev) => {
       if (prev.some((p) => p.id === item.id)) return prev.filter((p) => p.id !== item.id);
-      if (prev.length >= 20) return prev;
+      if (prev.length >= MAX_BOOKS_PER_CLAIM) return prev;
       return [...prev, item];
     });
   }
@@ -151,10 +152,9 @@ export function ClaimWizard({
     setSubmitError(null);
     setConflicts([]);
     if (next === "single") setSelected((prev) => prev.slice(0, 1));
-    if (next === "pack100") setSelected([]);
   }
 
-  const selectionValid = mode === "pack100" ? true : mode === "single" ? selected.length === 1 : selected.length >= 2 && selected.length <= 20;
+  const selectionValid = mode === "single" ? selected.length === 1 : selected.length >= 2 && selected.length <= MAX_BOOKS_PER_CLAIM;
   const step1Done = selectionValid;
   const step2Done = true;
   const step3Done = Boolean(result);
@@ -163,13 +163,13 @@ export function ClaimWizard({
 
   const estChunks = useMemo(() => {
     // Unknown until a book is prepared at claim time: say nothing rather than guess.
-    if (mode === "pack100" || selected.some((s) => !s.chunkCount)) return null;
+    if (selected.some((s) => !s.chunkCount)) return null;
     return selected.reduce((n, s) => n + (s.chunkCount ?? 0), 0);
-  }, [selected, mode]);
+  }, [selected]);
   const estTokens = useMemo(() => {
-    if (mode === "pack100" || selected.some((s) => !s.chunkCount)) return null;
+    if (selected.some((s) => !s.chunkCount)) return null;
     return selected.reduce((n, s) => n + (s.tokenEstimate || (s.chunkCount ?? 0) * 4500), 0);
-  }, [selected, mode]);
+  }, [selected]);
 
   async function claim() {
     if (!canClaim) return;
@@ -182,7 +182,7 @@ export function ClaimWizard({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           mode,
-          workIds: mode === "pack100" ? [] : selected.map((s) => s.id),
+          workIds: selected.map((s) => s.id),
           route,
           acceptLicence: licence,
           supporterName: supporterName.trim(),
@@ -233,7 +233,7 @@ export function ClaimWizard({
               Buku dalam klaim ({result.books.length}): {result.books.map((b) => b.title).slice(0, 4).join("; ")}
               {result.books.length > 4 ? `; dan ${result.books.length - 4} buku lain` : ""}.
             </p>
-            <h3 style={{ marginBottom: 4 }}>Tempel instruksi ini ke {result.mode === "pack100" ? "asisten AI-mu" : route === "mcp" ? "Claude" : "asisten terminalmu"}</h3>
+            <h3 style={{ marginBottom: 4 }}>Tempel instruksi ini ke {route === "mcp" ? "Claude" : "asisten terminalmu"}</h3>
             <div className="code-block" id="claim-prompt-text">
               {result.prompt}
             </div>
@@ -338,114 +338,99 @@ export function ClaimWizard({
               <p className="hint">
                 Cari judul atau penulis, lalu pilih. Buku yang sedang dikerjakan atau sudah terbit tidak bisa dipilih.
               </p>
-              <div className="choice-grid choice-grid-3" style={{ marginBottom: 12 }}>
-                {(["single", "multi", "pack100"] as Mode[]).map((m) => (
+              <div className="choice-grid" style={{ marginBottom: 12 }}>
+                {(["single", "multi"] as Mode[]).map((m) => (
                   <label key={m} className={`choice${mode === m ? " selected" : ""}`}>
                     <input type="radio" name="claim-mode" checked={mode === m} onChange={() => switchMode(m)} />
                     <span className="cname">{MODE_LABEL[m]}</span>
                     <span className="cdesc">
-                      {m === "single"
-                        ? "Satu buku pilihanmu."
-                        : m === "multi"
-                          ? "2–20 buku sekaligus."
-                          : "Hingga 100 buku terpopuler yang belum diklaim."}
+                      {m === "single" ? "Satu buku pilihanmu." : `2–${MAX_BOOKS_PER_CLAIM} buku sekaligus.`}
                     </span>
                   </label>
                 ))}
               </div>
 
-              {mode === "pack100" ? (
-                <div className="callout" style={{ marginTop: 0 }}>
-                  <h3>Paket 100 buku</h3>
-                  Kami pilihkan hingga 100 buku terpopuler yang belum diambil siapa pun. Kuotanya 1 paket per 24 jam. Bagian
-                  pertama harus masuk dalam 2 jam. Setelah itu, selama kamu terus mengirim, semua buku dalam paket tetap jadi
-                  milikmu sampai 7 hari sejak klaim; yang belum selesai dibuka lagi untuk orang lain.
+              <label className="field" htmlFor="pick-search">
+                <span className="flabel">Cari buku</span>
+                <input
+                  id="pick-search"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="mis. Sherlock atau Austen"
+                  autoComplete="off"
+                />
+              </label>
+              {selected.length > 0 ? (
+                <div className="selected-chips" aria-label="Buku terpilih">
+                  {selected.map((s) => (
+                    <span className="chip" key={s.id}>
+                      {displayTitle(s)}
+                      <button type="button" aria-label={`Batalkan pilihan ${displayTitle(s)}`} onClick={() => removePick(s.id)}>
+                        ×
+                      </button>
+                    </span>
+                  ))}
                 </div>
-              ) : (
-                <>
-                  <label className="field" htmlFor="pick-search">
-                    <span className="flabel">Cari buku</span>
-                    <input
-                      id="pick-search"
-                      type="search"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder="mis. Sherlock atau Austen"
-                      autoComplete="off"
-                    />
-                  </label>
-                  {selected.length > 0 ? (
-                    <div className="selected-chips" aria-label="Buku terpilih">
-                      {selected.map((s) => (
-                        <span className="chip" key={s.id}>
-                          {displayTitle(s)}
-                          <button type="button" aria-label={`Batalkan pilihan ${displayTitle(s)}`} onClick={() => removePick(s.id)}>
-                            ×
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
-                  <div className="pick-list" aria-busy={searching}>
-                    {searchError ? (
-                      <div className="error-box" style={{ margin: 8 }}>
-                        {searchError}
-                      </div>
-                    ) : null}
-                    {!searchError && results.length === 0 && !searching ? (
-                      <p className="small muted" style={{ padding: 10, margin: 0 }}>
-                        Tidak ada hasil. Coba kata kunci lain.
-                      </p>
-                    ) : null}
-                    {results.map((it) => {
-                      const isSel = selectedIds.has(it.id);
-                      return (
-                        <div key={it.id} className={`pick-row${it.selectable ? "" : " disabled"}`}>
-                          <div className="p-main">
-                            <div className="p-title">
-                              {it.selectable ? (
-                                <Link href={`/buku/${it.slug}`} target="_blank" rel="noopener">
-                                  {displayTitle(it)}
-                                </Link>
-                              ) : (
-                                displayTitle(it)
-                              )}
-                            </div>
-                            <div className="p-sub">
-                              {it.author}
-                              {it.genre ? ` · ${it.genre}` : ""}
-                              {it.selectable || !it.reason ? ` · ${it.statusLabel}` : ""}
-                              {it.selectable && it.chunkCount
-                                ? ` · ${it.chunkCount} bagian, ± ${formatNum(it.tokenEstimate ?? it.chunkCount * 4500)} token`
-                                : ""}
-                            </div>
-                            {!it.selectable && it.reason ? <div className="p-sub">{it.reason}</div> : null}
-                          </div>
-                          <button
-                            type="button"
-                            className={`btn btn-small${isSel ? "" : " btn-secondary"}`}
-                            disabled={!it.selectable}
-                            onClick={() => togglePick(it)}
-                            aria-pressed={isSel}
-                          >
-                            {isSel ? "Dipilih ✓" : it.selectable ? "Pilih" : "Tidak tersedia"}
-                          </button>
-                        </div>
-                      );
-                    })}
-                    {searching ? (
-                      <p className="small muted" style={{ padding: "6px 10px", margin: 0 }}>
-                        Mencari…
-                      </p>
-                    ) : null}
+              ) : null}
+              <div className="pick-list" aria-busy={searching}>
+                {searchError ? (
+                  <div className="error-box" style={{ margin: 8 }}>
+                    {searchError}
                   </div>
-                  <p className="small muted" style={{ margin: "4px 0 0" }}>
-                    {query.trim()
-                      ? `${formatNum(total)} buku cocok.`
-                      : `Ini buku terpopuler. Ketik untuk mencari di ${formatNum(total)} buku.`}
+                ) : null}
+                {!searchError && results.length === 0 && !searching ? (
+                  <p className="small muted" style={{ padding: 10, margin: 0 }}>
+                    Tidak ada hasil. Coba kata kunci lain.
                   </p>
-                </>
-              )}
+                ) : null}
+                {results.map((it) => {
+                  const isSel = selectedIds.has(it.id);
+                  return (
+                    <div key={it.id} className={`pick-row${it.selectable ? "" : " disabled"}`}>
+                      <div className="p-main">
+                        <div className="p-title">
+                          {it.selectable ? (
+                            <Link href={`/buku/${it.slug}`} target="_blank" rel="noopener">
+                              {displayTitle(it)}
+                            </Link>
+                          ) : (
+                            displayTitle(it)
+                          )}
+                        </div>
+                        <div className="p-sub">
+                          {it.author}
+                          {it.genre ? ` · ${it.genre}` : ""}
+                          {it.selectable || !it.reason ? ` · ${it.statusLabel}` : ""}
+                          {it.selectable && it.chunkCount
+                            ? ` · ${it.chunkCount} bagian, ± ${formatNum(it.tokenEstimate ?? it.chunkCount * 4500)} token`
+                            : ""}
+                        </div>
+                        {!it.selectable && it.reason ? <div className="p-sub">{it.reason}</div> : null}
+                      </div>
+                      <button
+                        type="button"
+                        className={`btn btn-small${isSel ? "" : " btn-secondary"}`}
+                        disabled={!it.selectable || (mode === "multi" && !isSel && selected.length >= MAX_BOOKS_PER_CLAIM)}
+                        onClick={() => togglePick(it)}
+                        aria-pressed={isSel}
+                      >
+                        {isSel ? "Dipilih ✓" : it.selectable ? "Pilih" : "Tidak tersedia"}
+                      </button>
+                    </div>
+                  );
+                })}
+                {searching ? (
+                  <p className="small muted" style={{ padding: "6px 10px", margin: 0 }}>
+                    Mencari…
+                  </p>
+                ) : null}
+              </div>
+              <p className="small muted" style={{ margin: "4px 0 0" }}>
+                {query.trim()
+                  ? `${formatNum(total)} buku cocok.`
+                  : `Ini buku terpopuler. Ketik untuk mencari di ${formatNum(total)} buku.`}
+              </p>
             </section>
 
             {/* STEP 2 */}
@@ -455,7 +440,7 @@ export function ClaimWizard({
                 Panduannya menyesuaikan pilihanmu. Nama model AI dilaporkan oleh asistenmu dan ditampilkan di halaman buku.
               </p>
               {!step1Done ? (
-                <p className="small muted">Pilih buku dulu di langkah 1{mode === "multi" ? " (minimal 2 buku)" : ""}.</p>
+                <p className="small muted">Pilih buku dulu di langkah 1{mode === "multi" ? ` (2 sampai ${MAX_BOOKS_PER_CLAIM} buku)` : ""}.</p>
               ) : (
                 <div className="choice-grid">
                   <label className={`choice${route === "mcp" ? " selected" : ""}`}>
@@ -535,9 +520,7 @@ export function ClaimWizard({
                     </span>
                   </label>
                   <div className="small muted" style={{ margin: "8px 0" }}>
-                    {mode === "pack100"
-                      ? "Paket: hingga 100 buku terpopuler yang belum diambil."
-                      : `${selected.length} buku dipilih${estChunks ? ` · ± ${formatNum(estChunks)} bagian` : ""}${estTokens ? ` · ± ${formatNum(estTokens)} token` : ""}${estChunks ? "" : " · panjangnya dihitung saat diklaim"}.`}
+                    {`${selected.length} buku dipilih${estChunks ? ` · ± ${formatNum(estChunks)} bagian` : ""}${estTokens ? ` · ± ${formatNum(estTokens)} token` : ""}${estChunks ? "" : " · panjangnya dihitung saat diklaim"}.`}
                     {selected.length > 0 ? ` (${selected.map(displayTitle).slice(0, 3).join(", ")}${selected.length > 3 ? ", …" : ""})` : ""}
                   </div>
                   <button type="button" className="btn btn-big" disabled={!canClaim} onClick={claim}>
@@ -586,10 +569,6 @@ export function ClaimWizard({
               <tr>
                 <th>Berhenti di tengah (mis. 60%) &amp; waktu habis</th>
                 <td>Bagianmu tetap tersimpan, kontributor berikutnya melanjutkan dari 60%, dan namamu tetap tercantum di buku.</td>
-              </tr>
-              <tr>
-                <th>Dua paket 100 diklaim bersamaan</th>
-                <td>Masing-masing mendapat buku yang berbeda.</td>
               </tr>
             </tbody>
           </table>

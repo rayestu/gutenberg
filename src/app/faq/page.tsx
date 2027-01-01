@@ -201,11 +201,9 @@ export default async function FaqPage() {
         </div>
 
         <div className="faq-item">
-          <h2>Bagaimana dengan paket 100 buku?</h2>
+          <h2>Berapa buku yang bisa diklaim sekaligus?</h2>
           <p>
-            Kami pilihkan hingga 100 buku terpopuler yang belum diambil orang lain. Selama kamu terus mengirim, semuanya tetap
-            jadi milikmu sampai 7 hari sejak klaim. Buku yang belum selesai saat itu dibuka lagi untuk orang lain. Kuotanya satu
-            paket per 24 jam.
+            Sampai 5 buku dalam satu klaim. Batas ini menjaga agar buku tidak tertahan tanpa sempat dikerjakan.
           </p>
         </div>
 

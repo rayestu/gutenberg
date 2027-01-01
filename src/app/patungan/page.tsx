@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getWorkCard, searchCatalogue } from "@/lib/catalogue";
 import { ClaimWizard, type PickItem } from "@/components/ClaimWizard";
 import { appUrl, CTA_LABEL, GITHUB_REPO_URL } from "@/lib/config";
+import { MAX_BOOKS_PER_CLAIM } from "@/lib/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export default async function PatunganPage({
   const sp = await searchParams;
   const bukuRaw = Array.isArray(sp.buku) ? sp.buku[0] : sp.buku;
   const modeRaw = Array.isArray(sp.mode) ? sp.mode[0] : sp.mode;
-  const initialMode: "single" | "multi" | "pack100" = modeRaw === "pack100" ? "pack100" : modeRaw === "multi" ? "multi" : "single";
+  const initialMode = modeRaw === "multi" ? "multi" : "single";
 
   // Preload the most popular eligible books on the server so the picker is
   // usable immediately, even before client JS hydrates on a cold dev compile.
@@ -55,15 +56,14 @@ export default async function PatunganPage({
         .map((s) => Number(s.trim()))
         .filter((n) => Number.isInteger(n) && n > 0),
     ),
-  ].slice(0, 20);
+  ].slice(0, MAX_BOOKS_PER_CLAIM);
   const skippedTitles: string[] = [];
   for (const id of preselectIds) {
     const card = await getWorkCard(id);
     if (card?.selectable) initialSelected.push(toPick(card));
     else if (card) skippedTitles.push(`"${card.officialTitle || card.title}" (${card.statusLabel.toLowerCase()})`);
   }
-  const effectiveMode: "single" | "multi" | "pack100" =
-    initialMode === "pack100" ? "pack100" : initialSelected.length >= 2 ? "multi" : initialMode;
+  const effectiveMode = initialSelected.length >= 2 ? "multi" : initialMode;
   const preselectNote = skippedTitles.length
     ? `Tidak bisa diklaim saat ini: ${skippedTitles.join(", ")}. Silakan pilih buku lain.`
     : null;

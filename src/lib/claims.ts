@@ -1,3 +1,4 @@
+import { MAX_BOOKS_PER_CLAIM } from "./limits";
 import { getPool, q, one } from "./db";
 import { generateClaimCode, sha256Hex, normalizeClaimCode } from "./hash";
 import {
@@ -7,7 +8,7 @@ import {
   LEASE_HARD_CAP_MS,
 } from "./config";
 
-export type ClaimMode = "single" | "multi" | "pack100";
+export type ClaimMode = "single" | "multi";
 export type ClaimStatus = "active" | "completed" | "expired" | "revoked";
 export type ClaimBookStatus = "active" | "completed" | "expired" | "revoked";
 
@@ -122,7 +123,6 @@ async function activeConflicts(workIds: number[]): Promise<ClaimConflict[]> {
  * Create a claim atomically. Modes:
  *  - single: exactly one chosen book
  *  - multi:  several chosen books (all or nothing)
- *  - pack100: the next up-to-100 most-popular unclaimed eligible books
  * The partial unique index claim_books_one_active_per_work guarantees that
  * only one active claim can ever exist per book, even under concurrent clicks.
  */
@@ -157,25 +157,20 @@ export async function createClaim(input: {
     `select count(*)::int as n from claim_books cb join claims c on c.id = cb.claim_id where c.user_id = $1 and cb.status = 'active'`,
     [userId],
   );
-  const recentLimit = mode === "pack100" ? 1 : 10;
-  const activeLimit = mode === "pack100" ? 100 : 10;
-  if ((recent?.n ?? 0) >= recentLimit) {
+  if ((recent?.n ?? 0) >= 10) {
     return { ok: false, error: "rate_limited", message: "Batas klaim per akun dalam 24 jam tercapai. Coba lagi besok." };
   }
-  if ((active?.n ?? 0) >= activeLimit) {
+  if ((active?.n ?? 0) >= 10) {
     return { ok: false, error: "too_many_active_claims", message: "Terlalu banyak klaim aktif. Selesaikan atau tunggu klaim kedaluwarsa." };
   }
 
-  let requestedIds: number[] = [];
-  if (mode === "single" || mode === "multi") {
-    requestedIds = [...new Set((input.workIds ?? []).map(Number).filter(Number.isFinite))].sort((a, b) => a - b);
-    if (requestedIds.length === 0) return { ok: false, error: "no_books", message: "Pilih minimal satu buku." };
-    if (mode === "single" && requestedIds.length !== 1) {
-      return { ok: false, error: "invalid_selection", message: "Mode satu buku hanya boleh memilih satu buku." };
-    }
-    if (mode === "multi" && (requestedIds.length < 2 || requestedIds.length > 20)) {
-      return { ok: false, error: "invalid_selection", message: "Pilih 2 sampai 20 buku untuk mode beberapa buku." };
-    }
+  const requestedIds = [...new Set((input.workIds ?? []).map(Number).filter(Number.isFinite))].sort((a, b) => a - b);
+  if (requestedIds.length === 0) return { ok: false, error: "no_books", message: "Pilih minimal satu buku." };
+  if (mode === "single" && requestedIds.length !== 1) {
+    return { ok: false, error: "invalid_selection", message: "Mode satu buku hanya boleh memilih satu buku." };
+  }
+  if (mode === "multi" && (requestedIds.length < 2 || requestedIds.length > MAX_BOOKS_PER_CLAIM)) {
+    return { ok: false, error: "invalid_selection", message: `Pilih 2 sampai ${MAX_BOOKS_PER_CLAIM} buku untuk mode beberapa buku.` };
   }
 
   const code = generateClaimCode();
@@ -186,56 +181,37 @@ export async function createClaim(input: {
 
     let selected: Array<{ id: number; title: string; chunk_count: number | null; status: string }> = [];
 
-    if (mode === "pack100") {
-      const res = await client.query(
-        `select w.id, w.title, w.chunk_count, w.status
-           from works w
-          where w.rights_status = 'eligible'
-            and w.status = 'available'
-            and w.language in ('en','id')
-            and not exists (select 1 from claim_books cb where cb.work_id = w.id and cb.status = 'active')
-          order by (w.curated_order is null) asc, w.curated_order asc nulls last, w.popularity_rank asc nulls last, w.downloads_30d desc nulls last, w.id asc
-          limit 100
-          for update of w skip locked`,
-      );
-      selected = res.rows;
-      if (selected.length === 0) {
-        await client.query("rollback");
-        return { ok: false, error: "no_books_available", message: "Tidak ada buku eligibel yang belum diklaim untuk paket 100." };
-      }
-    } else {
-      const res = await client.query(
-        `select w.id, w.title, w.chunk_count, w.status, w.rights_status
-           from works w where w.id = any($1::int[]) order by w.id for update`,
-        [requestedIds],
-      );
-      const rows = res.rows;
-      const byId = new Map(rows.map((r) => [r.id, r]));
-      const problems: string[] = [];
-      const notEligible: number[] = [];
-      for (const id of requestedIds) {
-        const w = byId.get(id);
-        if (!w) problems.push(`Buku #${id} tidak ditemukan.`);
-        else if (w.rights_status !== "eligible") problems.push(`"${w.title}" belum lolos filter hak cipta.`);
-        else if (w.status === "claimed" || w.status === "in_progress") notEligible.push(id);
-        else if (w.status !== "available") problems.push(`"${w.title}" berstatus ${w.status} dan tidak bisa diklaim.`);
-      }
-      if (problems.length) {
-        await client.query("rollback");
-        return { ok: false, error: "invalid_selection", message: problems.join(" ") };
-      }
-      const conflicts = await activeConflictsByIds(client, notEligible);
-      if (conflicts.length) {
-        await client.query("rollback");
-        return {
-          ok: false,
-          error: "claimed",
-          message: conflicts.map((c) => `"${c.title}" sedang diterjemahkan oleh ${c.claimedBy ?? "kontributor lain"}.`).join(" "),
-          conflicts,
-        };
-      }
-      selected = rows;
+    const res = await client.query(
+      `select w.id, w.title, w.chunk_count, w.status, w.rights_status
+         from works w where w.id = any($1::int[]) order by w.id for update`,
+      [requestedIds],
+    );
+    const rows = res.rows;
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const problems: string[] = [];
+    const notEligible: number[] = [];
+    for (const id of requestedIds) {
+      const w = byId.get(id);
+      if (!w) problems.push(`Buku #${id} tidak ditemukan.`);
+      else if (w.rights_status !== "eligible") problems.push(`"${w.title}" belum lolos filter hak cipta.`);
+      else if (w.status === "claimed" || w.status === "in_progress") notEligible.push(id);
+      else if (w.status !== "available") problems.push(`"${w.title}" berstatus ${w.status} dan tidak bisa diklaim.`);
     }
+    if (problems.length) {
+      await client.query("rollback");
+      return { ok: false, error: "invalid_selection", message: problems.join(" ") };
+    }
+    const conflicts = await activeConflictsByIds(client, notEligible);
+    if (conflicts.length) {
+      await client.query("rollback");
+      return {
+        ok: false,
+        error: "claimed",
+        message: conflicts.map((c) => `"${c.title}" sedang diterjemahkan oleh ${c.claimedBy ?? "kontributor lain"}.`).join(" "),
+        conflicts,
+      };
+    }
+    selected = rows;
 
     if (selected.length === 0) {
       await client.query("rollback");

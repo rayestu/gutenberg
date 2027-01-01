@@ -7,7 +7,7 @@ import { claimPrompt } from "@/lib/prompt";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MODES: ClaimMode[] = ["single", "multi", "pack100"];
+const MODES: ClaimMode[] = ["single", "multi"];
 
 export async function POST(req: NextRequest) {
   const ip = clientIp(req);

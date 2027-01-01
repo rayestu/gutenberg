@@ -97,6 +97,7 @@ export const CURATED: number[] = [
 
   // --- Filsafat & agama -----------------------------------------------------
   2680, // Meditations — Marcus Aurelius
+  1232, // The Prince — Machiavelli
   34901, // On Liberty — Mill
   4363, // Beyond Good and Evil — Nietzsche
   59, // Discourse on the Method — Descartes
@@ -203,6 +204,7 @@ export const DESCRIPTIONS: Record<number, string> = {
   1929: "Rumor, gosip, dan topeng kemunafikan di lingkaran atas London. Komedi klasik Richard Brinsley Sheridan tentang kehormatan yang mudah goyah.",
   383: "Dua pria muda mengunjungi rumah pedesaan dan mengiranya sebuah penginapan, lalu menyangka putri tuan rumah sebagai pelayan. Komedi salah paham karya Oliver Goldsmith.",
   790: "Seorang istri curiga suaminya berselingkuh, dan sebuah kipas tangan yang tertinggal hampir membongkar rahasia. Drama Oscar Wilde tentang gosip dan kejujuran.",
+  1232: "Nasihat blak-blakan dari Firenze abad ke-16 tentang cara merebut dan mempertahankan kekuasaan. Ringkas, tajam, dan masih diperdebatkan.",
   2680: "Catatan harian Kaisar Romawi tentang hidup yang baik: kendali diri, kewajaran, dan menerima takdir. Filsafat Stoa yang masih relevan hari ini.",
   34901: "John Stuart Mill membela kebebasan individu dari tekanan mayoritas dan negara. Salah satu pembelaan klasik paling berpengaruh atas kebebasan berpendapat.",
   4363: "Nietzsche membongkar moralitas budak, kehendak untuk berkuasa, dan prasangka para filsuf dalam aforisme yang tajam. Tantangan bagi setiap pembaca filsafat.",
@@ -312,6 +314,7 @@ export const ORIGINAL_YEARS: Record<number, { year: number; label?: string }> = 
   1929: { year: 1777, label: "1777 (pentas perdana)" },
   383: { year: 1773 },
   790: { year: 1892, label: "1892 (pentas perdana)" },
+  1232: { year: 1532 },
   2680: { year: 180, label: "sekitar 170–180 M" },
   34901: { year: 1859 },
   4363: { year: 1886 },
