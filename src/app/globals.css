@@ -228,8 +228,7 @@ p { margin: 0 0 0.85em; }
   border: 1px solid #b9b39a; background: #f4f1e6; color: #4a4636; text-transform: uppercase; white-space: nowrap;
 }
 .badge-available { background: #eef5ef; border-color: #a9c5ae; color: #22512f; }
-.badge-claimed, .badge-in_progress { background: #fdf3df; border-color: #d8b97a; color: #714a00; }
-.badge-qa { background: #eaf1f6; border-color: #9fb9cb; color: #1f4860; }
+.badge-claimed, .badge-in_progress, .badge-qa { background: #fdf3df; border-color: #d8b97a; color: #714a00; }
 .badge-published { background: #e9f3ea; border-color: #7fae88; color: #1f5229; }
 .badge-needs_review, .badge-unavailable_rights { background: #f4f0e6; border-color: #c5bca2; color: #5a5140; }
 .badge-danger { background: #fbeeec; border-color: #c9867f; color: #7a1c15; }

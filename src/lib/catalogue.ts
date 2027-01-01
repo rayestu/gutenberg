@@ -121,6 +121,7 @@ function mapCard(r: RawCard): WorkCard {
   } else if (doneCount > 0) {
     creditName = r.done_worker;
     creditLine = r.done_worker ? `${CREDIT_PREFIX} ${r.done_worker}` : null;
+    if (r.status === "qa") worker = r.done_worker;
   }
   const chunkCount = r.chunk_count;
   const accepted = Number(r.accepted_chunks ?? 0);
@@ -133,7 +134,8 @@ function mapCard(r: RawCard): WorkCard {
     authorText: r.author_text,
     author: displayAuthor(r.author_text),
     status: r.status,
-    statusLabel: BOOK_STATUS_LABEL[r.status] ?? r.status,
+    // Readers see one status until the book is out; only its own page mentions the check.
+    statusLabel: BOOK_STATUS_LABEL[r.status === "qa" ? "in_progress" : r.status] ?? r.status,
     rightsStatus: r.rights_status,
     rightsReason: r.rights_reason,
     genres: r.genres ?? [],
@@ -205,8 +207,7 @@ export async function searchCatalogue(params: CatalogueParams): Promise<{ items:
   }
   const status = params.status || "semua";
   if (status === "tersedia") where.push(`w.status = 'available'`);
-  else if (status === "diklaim") where.push(`w.status in ('claimed','in_progress')`);
-  else if (status === "qa") where.push(`w.status = 'qa'`);
+  else if (status === "diklaim" || status === "qa") where.push(`w.status in ('claimed','in_progress','qa')`);
   else if (status === "terbit") where.push(`w.status = 'published'`);
   else if (status === "menunggu") where.push(`w.status = 'needs_review'`);
 
@@ -262,7 +263,7 @@ export async function getStats() {
       (select count(*)::int from works where curated and language in ('en','id')) as curated,
       (select count(*)::int from works where curated and status = 'published' and language in ('en','id')) as curated_published,
       (select count(*)::int from works where status = 'published' and language in ('en','id')) as published,
-      (select count(*)::int from works where status in ('claimed','in_progress') and language in ('en','id')) as in_progress,
+      (select count(*)::int from works where status in ('claimed','in_progress','qa') and language in ('en','id')) as in_progress,
       (select count(*)::int from works where status = 'qa' and language in ('en','id')) as qa,
       (select count(*)::int from works where status = 'available' and language in ('en','id')) as available,
       (select count(*)::int from editions e join works w on w.id = e.work_id where w.language in ('en','id')) as editions,

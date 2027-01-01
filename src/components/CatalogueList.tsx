@@ -114,31 +114,19 @@ export function CatalogueList({ items }: { items: WorkCard[] }) {
                   <span className="credit earned">
                     <strong>{card.creditLine}</strong>
                   </span>
-                ) : card.status === "qa" ? (
-                  <span className="credit pending">
-                    {card.worker
-                      ? `Sudah diterjemahkan oleh ${card.worker}, menunggu pemeriksaan kualitas.`
-                      : "Menunggu pemeriksaan kualitas."}
-                  </span>
                 ) : card.status === "available" ? (
                   <span className="credit pending">Belum diterjemahkan. Namamu bisa tercantum di sini.</span>
                 ) : null}
                 {(card.status === "claimed" || card.status === "in_progress" || card.status === "qa") ? (
                   <div className="book-meta-line">
-                    {card.status === "qa" ? (
-                      card.chunkCount ? `Progres: ${card.acceptedChunks}/${card.chunkCount} bagian (${pct}%)` : "Semua bagian selesai"
-                    ) : (
+                    {card.worker ? (
                       <>
-                        {card.worker ? (
-                          <>
-                            oleh <strong>{card.worker}</strong>
-                          </>
-                        ) : (
-                          "Sedang diterjemahkan"
-                        )}
-                        {card.chunkCount ? ` · ${card.acceptedChunks}/${card.chunkCount} bagian (${pct}%)` : ""}
+                        oleh <strong>{card.worker}</strong>
                       </>
+                    ) : (
+                      "Sedang diterjemahkan"
                     )}
+                    {card.chunkCount ? ` · ${card.acceptedChunks}/${card.chunkCount} bagian (${pct}%)` : ""}
                     <div className="mini-progress" aria-hidden="true" style={{ marginTop: 4 }}>
                       <span style={{ width: `${pct}%` }} />
                     </div>

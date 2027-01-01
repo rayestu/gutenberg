@@ -33,11 +33,9 @@ export async function GET(req: NextRequest) {
         ? null
         : w.status === "published"
           ? "Sudah terbit."
-          : w.status === "claimed" || w.status === "in_progress"
+          : w.status === "claimed" || w.status === "in_progress" || w.status === "qa"
             ? `Sedang diterjemahkan oleh ${w.worker ?? "kontributor lain"}.`
-            : w.status === "qa"
-              ? "Sudah diterjemahkan, sedang menunggu QA/penerbitan."
-              : "Belum bisa diklaim.",
+            : "Belum bisa diklaim.",
       worker: w.worker,
       progressPct: w.progressPct,
       creditLine: w.creditLine,

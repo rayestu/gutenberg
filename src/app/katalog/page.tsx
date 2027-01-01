@@ -23,7 +23,6 @@ const STATUS_OPTIONS = [
   { value: "semua", label: "Semua status" },
   { value: "tersedia", label: "Siap diterjemahkan" },
   { value: "diklaim", label: "Sedang diterjemahkan" },
-  { value: "qa", label: "Pemeriksaan kualitas" },
   { value: "terbit", label: "Sudah terbit" },
 ];
 

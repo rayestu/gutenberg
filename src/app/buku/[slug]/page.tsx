@@ -179,7 +179,7 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
               <div className="action-box amber">
                 <h2>
                   {card.status === "qa"
-                    ? "Menunggu pemeriksaan kualitas & terbit"
+                    ? "Menunggu pemeriksaan kualitas oleh tim Buku Klasik Gratis"
                     : `Sedang diterjemahkan oleh ${card.worker ?? "kontributor lain"}`}
                 </h2>
                 <ProgressBar
@@ -195,7 +195,8 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
                 ) : null}
                 {card.status === "qa" ? (
                   <p className="small muted mb0">
-                    Semua bagian sudah diterjemahkan dan sedang diperiksa. Nama kontributor tampil setelah buku terbit.
+                    Semua bagian sudah diterjemahkan{card.worker ? <> oleh <strong>{card.worker}</strong></> : null}. Buku bisa
+                    diunduh setelah lolos pemeriksaan.
                   </p>
                 ) : (
                   <p className="small muted mb0">

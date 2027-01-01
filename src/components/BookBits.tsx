@@ -18,15 +18,6 @@ export function CreditLine({ card, showPlaceholder = true }: { card: WorkCard; s
       </span>
     );
   }
-  if (card.status === "qa") {
-    return (
-      <span className="credit pending">
-        {card.worker
-          ? `Sudah diterjemahkan oleh ${card.worker}, menunggu pemeriksaan kualitas.`
-          : "Menunggu pemeriksaan kualitas. Kredit tampil setelah terbit."}
-      </span>
-    );
-  }
   if (!showPlaceholder || card.status !== "available") return null;
   return <span className="credit pending">Belum diterjemahkan. Namamu bisa tercantum di sini.</span>;
 }
@@ -37,25 +28,19 @@ export function ProgressMini({ card }: { card: WorkCard }) {
   const leaseMs = card.leaseExpiresAt ? new Date(card.leaseExpiresAt).getTime() - Date.now() : 0;
   return (
     <div className="book-meta-line">
-      {card.status === "qa" ? (
-        card.chunkCount ? `Progres: ${card.acceptedChunks}/${card.chunkCount} bagian (${pct}%)` : "Semua bagian selesai"
-      ) : (
+      {card.worker ? (
         <>
-          {card.worker ? (
-            <>
-              oleh <strong>{card.worker}</strong>
-            </>
-          ) : (
-            "Sedang diterjemahkan"
-          )}
-          {card.chunkCount ? (
-            <>
-              {" "}· {card.acceptedChunks}/{card.chunkCount} bagian ({pct}%)
-              {leaseMs > 0 ? ` · sisa waktu ± ${relativeDuration(leaseMs)}` : ""}
-            </>
-          ) : null}
+          oleh <strong>{card.worker}</strong>
         </>
+      ) : (
+        "Sedang diterjemahkan"
       )}
+      {card.chunkCount ? (
+        <>
+          {" "}· {card.acceptedChunks}/{card.chunkCount} bagian ({pct}%)
+          {leaseMs > 0 ? ` · sisa waktu ± ${relativeDuration(leaseMs)}` : ""}
+        </>
+      ) : null}
       <div className="mini-progress" aria-hidden="true" style={{ marginTop: 4 }}>
         <span style={{ width: `${pct}%` }} />
       </div>

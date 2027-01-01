@@ -12,6 +12,7 @@ import { runQaForWork } from "../src/lib/qa";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { getNextChunk, submitChunk } from "../src/lib/pipeline";
+import { getWorkCard } from "../src/lib/catalogue";
 import { computeCreditSnapshot } from "../src/lib/credit";
 import { buildDraft, evaluatePublishGate, getPublication, openPublicationFile, publishWork, rebuildPublication, unpublishWork } from "../src/lib/build";
 
@@ -320,6 +321,10 @@ describe("claims, leases, resume and credit (DB integration)", () => {
     expect((await merged(2)).ok).toBe(true);
     expect((await one<{ status: string }>(`select status from works where id = $1`, [workId]))!.status).toBe("qa");
     expect((await computeCreditSnapshot(workId)).finisher.user_id).toBe(user1);
+    // Readers still see "being translated", with the name, until it is published.
+    const card = (await getWorkCard(workId))!;
+    expect(card).toMatchObject({ status: "qa", statusLabel: "Sedang diterjemahkan" });
+    expect(card.worker).toBeTruthy();
   }, 60_000);
 
   it("queues a missing text, keeps the client waiting by itself, and reports a real failure", async (ctx) => {
