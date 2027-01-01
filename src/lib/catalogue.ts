@@ -1,5 +1,6 @@
 import { q, one } from "./db";
 import { displayAuthor } from "./bookdata";
+import { yearLabel } from "./format";
 import { GENRES, genreName } from "./genres";
 import { BOOK_STATUS_LABEL, CREDIT_PREFIX } from "./config";
 
@@ -18,7 +19,8 @@ export interface WorkCard {
   primaryGenre: string | null;
   primaryGenreName: string | null;
   gutenbergId: number | null;
-  issuedYear: number | null;
+  /** First publication, e.g. "1813" or "sekitar 397–400 M"; null when unknown. */
+  yearLabel: string | null;
   wordCount: number | null;
   chunkCount: number | null;
   tokenEstimate: number | null;
@@ -49,7 +51,8 @@ interface RawCard {
   genres: string[];
   primary_genre: string | null;
   gutenberg_id: number | null;
-  issued_year: number | null;
+  original_year: number | null;
+  original_year_label: string | null;
   word_count: number | null;
   chunk_count: number | null;
   token_estimate: number | null;
@@ -71,7 +74,7 @@ interface RawCard {
 
 const CARD_SELECT = `
 select w.id, w.slug, w.title, w.author_text, w.status, w.rights_status, w.rights_reason,
-       w.genres, w.primary_genre, w.issued_year, w.word_count, w.chunk_count, w.token_estimate,
+       w.genres, w.primary_genre, w.original_year, w.original_year_label, w.word_count, w.chunk_count, w.token_estimate,
        w.curated, w.curated_order, w.popularity_rank, w.description,
        e.gutenberg_id,
        (select ot.title from official_titles ot where ot.work_id = w.id order by ot.id desc limit 1) as official_title,
@@ -137,7 +140,7 @@ function mapCard(r: RawCard): WorkCard {
     primaryGenre: r.primary_genre,
     primaryGenreName: r.primary_genre ? genreName(r.primary_genre) : null,
     gutenbergId: r.gutenberg_id,
-    issuedYear: r.issued_year,
+    yearLabel: yearLabel(r.original_year, r.original_year_label),
     wordCount: r.word_count,
     chunkCount: r.chunk_count,
     tokenEstimate: r.token_estimate,
@@ -342,7 +345,7 @@ export async function getWorkRightsAudit(workId: number) {
     status: string;
     max_death_year: number | null;
     reason: string | null;
-    creators: Array<{ name: string; role: string; deathYear: number | null; deathKnown: boolean; note?: string }>;
+    creators: Array<{ name: string; role: string; death_year: number | null; death_known: boolean }>;
     flags: string[];
     checked_at: string;
   }>(`select rule, publication_year, status, max_death_year, reason, creators, flags, checked_at from rights_checks where work_id = $1 order by id desc`, [workId]);

@@ -5,13 +5,15 @@ import { getWorkCardBySlug, getWorkRightsAudit } from "@/lib/catalogue";
 import { one } from "@/lib/db";
 import { ProgressBar, StatusBadge, ProgressMini } from "@/components/BookBits";
 import { BookCover } from "@/components/BookCover";
-import { estimateWork, formatDateId, formatNumber, relativeDuration } from "@/lib/format";
+import { estimateWork, formatDateId, formatNumber, relativeDuration, yearLabel } from "@/lib/format";
 import { CTA_LABEL, LICENCE_CODE, LICENCE_NAME, LICENCE_SUMMARY, LICENCE_URL, RIGHTS_RULE_LABEL } from "@/lib/config";
 import { genreName } from "@/lib/genres";
 
 export const dynamic = "force-dynamic";
 
 type Params = { slug: string };
+
+const ROLE_LABEL: Record<string, string> = { translator: "penerjemah", editor: "penyunting", illustrator: "ilustrator", other: "kontributor lain" };
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { slug } = await params;
@@ -20,6 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   const title = card.officialTitle || card.title;
   return {
     title,
+    ...(card.rightsStatus === "eligible" ? {} : { robots: { index: false } }),
     description: card.description?.slice(0, 160) || `${title} karya ${card.author} dalam terjemahan Bahasa Indonesia.`,
   };
 }
@@ -79,18 +82,18 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
                 {card.officialTitle ? <p className="orig-title">Judul asli: {card.title}</p> : null}
                 <p className="byline">{card.author}</p>
                 <p className="small muted" style={{ marginBottom: 12 }}>
-                  {card.issuedYear ? `${card.issuedYear} · ` : ""}
+                  {card.yearLabel ? `Terbit pertama ${card.yearLabel} · ` : ""}
                   {card.primaryGenre ? (
                     <>
                       <Link href={`/katalog?genre=${card.primaryGenre}`}>{genreName(card.primaryGenre)}</Link> ·{" "}
                     </>
                   ) : null}
                   {card.wordCount ? `${formatNumber(card.wordCount)} kata sumber · ` : ""}
-                  {card.chunkCount ? `${card.chunkCount} bagian (chunk)` : "teks sumber sedang disiapkan"}
+                  {card.chunkCount ? `${card.chunkCount} bagian` : "teks sumber sedang disiapkan"}
                 </p>
                 <p className="description" style={{ marginBottom: 0 }}>
                   {card.description ||
-                    "Belum ada deskripsi editorial untuk buku ini. Lihat metadata di samping untuk sumber dan status hak ciptanya."}
+                    "Belum ada ringkasan untuk buku ini."}
                 </p>
               </div>
             </div>
@@ -100,13 +103,13 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
               <div className="action-box">
                 <h2>Unduh gratis</h2>
                 <p className="small muted" style={{ marginBottom: 8 }}>
-                  Untuk e-reader atau aplikasi baca (Kindle, Kobo, Apple Books, Calibre, dll.). Label jujur: terjemahan
-                  otomatis oleh AI + pemeriksaan kualitas otomatis, belum disunting manusia.
+                  Bisa dibuka di Kindle, Kobo, Apple Books, Calibre, dan aplikasi baca lain. Diterjemahkan oleh AI dan belum
+                  disunting manusia.
                 </p>
                 <div className="dl-primary-card">
                   <div>
                     <strong>EPUB</strong>{" "}
-                    <span className="dl-rec">★ Direkomendasikan untuk kebanyakan perangkat</span>
+                    <span className="dl-rec">Disarankan</span>
                     <div className="small muted">{formatNumber(Math.round(pubMeta.epub_bytes / 1024))} KB · HP, tablet, e-reader</div>
                   </div>
                   <a className="btn" href={`/api/download/${card.slug}/epub`}>
@@ -123,13 +126,13 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
                   </a>
                 </div>
                 <div className="credit-preview">
-                  <div className="cp-kicker">Halaman depan buku ini</div>
+                  <div className="cp-kicker">Kredit buku ini</div>
                   <div className="cp-line">
                     &ldquo;Terjemahan disupport oleh {snap?.finisher?.display_name ?? card.creditName ?? "-"}.&rdquo;
                   </div>
                   {Array.isArray(snap?.co_supporters) && snap.co_supporters.length > 0 ? (
                     <p className="cp-sub" style={{ marginBottom: 3 }}>
-                      Pendukung bersama:{" "}
+                      Bersama:{" "}
                       {snap.co_supporters.map((c: any) => `${c.display_name} (${Math.round(c.pct * 100)}%)`).join(", ")}
                     </p>
                   ) : null}
@@ -148,14 +151,14 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
               <div className="action-box">
                 <h2>Buku ini belum diterjemahkan</h2>
                 <p style={{ marginBottom: 8 }}>
-                  Panjang ± {formatNumber(card.wordCount ?? 0)} kata sumber (dibagi menjadi {est.chunks} bagian kecil/chunk,
-                  estimasi {est.tokensLabel}). Perkiraan waktu di Claude: {est.timeLabel}. Siapa pun boleh mengambil — tidak
-                  perlu akun.
+                  {card.wordCount
+                    ? `Panjangnya sekitar ${formatNumber(card.wordCount)} kata, dibagi menjadi ${est.chunks} bagian. Perkiraan waktu di Claude: ${est.timeLabel}. `
+                    : "Panjang dan pembagian bagiannya dihitung otomatis saat buku diklaim. "}
+                  Siapa pun boleh mengambilnya, tanpa akun.
                 </p>
                 <div className="credit-preview">
-                  <div className="cp-kicker">Begini namamu tampil di halaman depan</div>
-                  <div className="cp-line">&ldquo;Terjemahan disupport oleh namamu.&rdquo;</div>
-                  <p className="cp-sub">Model penerjemah tercatat otomatis saat bagian buku dikirim · tanpa biaya · tanpa unggah EPUB</p>
+                  <div className="cp-kicker">Begini namamu tampil di dalam buku</div>
+                  <div className="cp-line">&ldquo;Terjemahan disupport oleh [namamu]&rdquo;</div>
                 </div>
                 <div className="download-row">
                   <Link className="btn btn-big" href={`/patungan?buku=${card.id}`}>
@@ -166,8 +169,8 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
                   </Link>
                 </div>
                 <p className="small muted" style={{ marginTop: 8, marginBottom: 0 }}>
-                  Setelah diambil (diklaim), bagian pertama harus masuk dalam 2 jam. Tiap bagian yang diterima memperpanjang
-                  batas waktu 12 jam, dengan batas maksimal 7 hari per buku.
+                  Setelah diklaim, bagian pertama harus masuk dalam 2 jam. Tiap bagian yang diterima memberi waktu 12 jam
+                  lagi, paling lama 7 hari sejak klaim.
                 </p>
               </div>
             ) : null}
@@ -186,18 +189,17 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
                 />
                 {card.status !== "qa" && leaseMs > 0 ? (
                   <p className="small muted">
-                    Batas waktu klaim tersisa sekitar {relativeDuration(leaseMs)}. Jika habis, buku kembali tersedia dan
-                    penyokong berikutnya melanjutkan dari bagian terakhir — progres yang sudah tersimpan tidak hilang.
+                    Sisa waktu klaim sekitar {relativeDuration(leaseMs)}. Kalau habis, kontributor lain bisa melanjutkan dari
+                    bagian terakhir.
                   </p>
                 ) : null}
                 {card.status === "qa" ? (
                   <p className="small muted mb0">
-                    Semua bagian buku sudah diterjemahkan. Buku sedang melewati pemeriksaan kualitas otomatis (QA) sebelum
-                    terbit; nama penyokong ditampilkan setelah terbit.
+                    Semua bagian sudah diterjemahkan dan sedang diperiksa. Nama kontributor tampil setelah buku terbit.
                   </p>
                 ) : (
                   <p className="small muted mb0">
-                    Buku yang sedang dikerjakan tidak bisa dipilih. Lihat{" "}
+                    Mau ikut menerjemahkan? Lihat{" "}
                     <Link href="/katalog?status=tersedia">buku lain yang tersedia</Link>.
                   </p>
                 )}
@@ -219,8 +221,7 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
               <div className="section">
                 <h2 className="section-title">Tentang edisi ini</h2>
                 <p className="small">
-                  Halaman ini menjelaskan asal-usul dan siapa yang bertanggung jawab atas edisi. Informasi yang sama tercantum
-                  di dalam EPUB dan PDF.
+                  Informasi yang sama tercantum di dalam EPUB dan PDF.
                 </p>
                 <table className="meta-table">
                   <tbody>
@@ -294,10 +295,6 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
                             </li>
                           ))}
                         </ul>
-                        <span className="small muted">
-                          Penyokong sebelumnya dicantumkan sebagai pendukung bersama bila menyelesaikan minimal{" "}
-                          {Math.round((snap?.threshold ?? 0.2) * 100)}% bagian buku.
-                        </span>
                       </td>
                     </tr>
                     <tr>
@@ -311,14 +308,14 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
                     <tr>
                       <th>Status hak cipta</th>
                       <td>
-                        Teks sumber berstatus domain publik di Indonesia: {RIGHTS_RULE_LABEL}
-                        {check ? ` (tahun terbit ${check.publication_year}, penulis wafat paling lambat ${check.max_death_year ?? card.issuedYear ?? "?"})` : ""}.
+                        Domain publik di Indonesia: {RIGHTS_RULE_LABEL}
+                        {check ? ` (untuk tahun ${check.publication_year}: wafat paling lambat ${check.publication_year - 71})` : ""}.
                       </td>
                     </tr>
                     <tr>
                       <th>Belum disunting manusia</th>
                       <td>
-                        QA dijalankan otomatis. Laporkan kesalahan terjemahan agar bisa ditinjau admin
+                        Kualitas diperiksa otomatis. Kalau menemukan kesalahan, laporkan lewat GitHub
                         {pubMeta.notes ? ` · catatan penerbitan: ${pubMeta.notes}` : ""}.
                       </td>
                     </tr>
@@ -342,13 +339,12 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
               ) : null}
               {inProgress && card.worker ? (
                 <div className="small" style={{ marginBottom: 6 }}>
-                  oleh <strong>{card.worker}</strong>
                   <ProgressMini card={card} />
                 </div>
               ) : null}
               {card.status === "available" && eligible ? (
                 <p className="small muted" style={{ marginBottom: 6 }}>
-                  Terjemahan disupport oleh: belum ada — support penerjemahan buku ini
+                  Belum ada yang menerjemahkan.
                 </p>
               ) : null}
               {card.status === "available" && eligible ? (
@@ -390,8 +386,8 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
                     </td>
                   </tr>
                   <tr>
-                    <th>Tahun</th>
-                    <td>{card.issuedYear ?? "-"}</td>
+                    <th>Terbit pertama</th>
+                    <td>{card.yearLabel ?? "belum tercatat"}</td>
                   </tr>
                   <tr>
                     <th>Sumber</th>
@@ -410,7 +406,6 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
                     <td>
                       {card.wordCount ? `${formatNumber(card.wordCount)} kata` : "belum dihitung"}
                       {card.chunkCount ? ` · ${card.chunkCount} bagian` : ""}
-                      {card.tokenEstimate ? ` · ± ${formatNumber(card.tokenEstimate)} token` : ""}
                     </td>
                   </tr>
                   <tr>
@@ -430,18 +425,18 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
             <div className="side-box">
               <h2>Hak cipta &amp; lisensi</h2>
               <p className="small">
-                <strong>Aturan:</strong> {RIGHTS_RULE_LABEL}. Tahun ini {new Date().getFullYear()}: penulis harus wafat paling
-                lambat {new Date().getFullYear() - 71}.
+                <strong>Aturan:</strong> {RIGHTS_RULE_LABEL}.
+                {check ? ` Untuk tahun ${check.publication_year}, penulis harus wafat paling lambat ${check.publication_year - 71}.` : ""}
               </p>
               {check ? (
                 <p className="small">
-                  <strong>Teks sumber:</strong> terbit {check.publication_year}.{" "}
+                  <strong>Pencipta teks sumber:</strong>{" "}
                   {check.creators?.slice(0, 4).map((c: any, i: number) => (
                     <span key={i}>
                       {i > 0 ? "; " : ""}
                       {c.name}
-                      {c.role && c.role !== "author" ? ` [${c.role}]` : ""}
-                      {c.deathYear != null ? ` (wafat ${c.deathYear})` : c.deathKnown === false ? " (tahun wafat tidak diketahui)" : ""}
+                      {c.role && c.role !== "author" ? ` [${ROLE_LABEL[c.role] ?? c.role}]` : ""}
+                      {c.death_year != null ? ` (wafat ${yearLabel(c.death_year)})` : c.death_known === false ? " (tahun wafat tidak diketahui)" : ""}
                     </span>
                   ))}
                 </p>
@@ -463,7 +458,7 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
                 </p>
                 {Array.isArray(snap?.co_supporters) && snap.co_supporters.length ? (
                   <p className="small" style={{ marginBottom: 4 }}>
-                    Pendukung bersama (co-supporter):{" "}
+                    Bersama:{" "}
                     {snap.co_supporters.map((c: any) => `${c.display_name} (${Math.round(c.pct * 100)}%)`).join(", ")}
                   </p>
                 ) : null}

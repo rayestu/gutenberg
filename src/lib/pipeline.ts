@@ -1,6 +1,7 @@
 import { getPool, q, one } from "./db";
 import {
   findClaimByCode,
+  findClaimByRef,
   getClaimBooks,
   sweepExpiredClaims,
   refreshClaimBookCounts,
@@ -144,8 +145,8 @@ export async function getClaimInfo(codeInput: string) {
         ? "Klaim ini telah dicabut oleh admin."
         : books.some((b) => b.status === "active")
           ? "Panggil get_next_chunk dengan claim_code yang sama untuk mengambil potongan teks berikutnya."
-          : claim.status === "expired"
-            ? "Klaim kedaluwarsa. Buku kembali tersedia; klaim ulang di situs."
+          : books.some((b) => b.status !== "completed")
+            ? "Klaim kedaluwarsa. Buku yang belum selesai kembali tersedia; klaim ulang di situs."
             : "Semua buku dalam klaim ini selesai diterjemahkan.",
   };
 }
@@ -163,7 +164,7 @@ export async function getNextChunk(codeInput: string) {
     const books = await getClaimBooks(claim.id);
     const active = books.filter((b) => b.status === "active");
     if (active.length === 0) {
-      if (books.some((b) => b.status === "completed")) {
+      if (books.length > 0 && books.every((b) => b.status === "completed")) {
         return {
           ok: true as const,
           status: "done" as const,
@@ -174,7 +175,7 @@ export async function getNextChunk(codeInput: string) {
       return {
         ok: false as const,
         error: "claim_expired",
-        message: "Klaim sudah kedaluwarsa. Chunk yang sudah tersimpan tetap aman; buku kembali tersedia untuk diklaim ulang.",
+        message: `Klaim sudah kedaluwarsa${books.some((b) => b.status === "completed") ? ` (${books.filter((b) => b.status === "completed").length} dari ${books.length} buku selesai)` : ""}. Chunk yang sudah tersimpan tetap aman; buku yang belum selesai kembali tersedia untuk diklaim ulang.`,
       };
     }
 
@@ -203,7 +204,7 @@ export async function getNextChunk(codeInput: string) {
 
       if (!pendingChunk) {
         const fin = await finalizeCompletedClaimBook(b.id);
-        if (fin) await runQaForWork(fin.workId, fin.claimId);
+        if (fin) await runQaForWork(fin.workId, fin.claimId, { deferExternal: true });
         progressed = true;
         break;
       }
@@ -306,14 +307,18 @@ async function insertRejectedSubmission(params: {
   );
 }
 
-export async function submitChunk(input: {
-  code: string;
-  chunkId: string;
-  paragraphs: unknown;
-  clientInfo?: unknown;
-}) {
+/**
+ * `opts.mergedPr` is for scripts/ingest-pr.ts only and must never be reachable
+ * from the network: a maintainer already reviewed and merged the work, so the
+ * claim is found by its public hash and may have expired while the pull
+ * request was waiting.
+ */
+export async function submitChunk(
+  input: { code: string; chunkId: string; paragraphs: unknown; clientInfo?: unknown },
+  opts: { mergedPr?: { claimRef?: string } } = {},
+) {
   await sweepExpiredClaims();
-  const claim = await findClaimByCode(input.code);
+  const claim = opts.mergedPr?.claimRef ? await findClaimByRef(opts.mergedPr.claimRef) : await findClaimByCode(input.code);
   if (!claim) return { ok: false as const, error: "invalid_code", message: "Kode klaim tidak dikenal." };
   if (claim.status === "revoked") return { ok: false as const, error: "claim_revoked", message: "Klaim ini telah dicabut oleh admin." };
   const user = await one<{ banned_at: string | null }>(`select banned_at from users where id = $1`, [claim.user_id]);
@@ -337,7 +342,14 @@ export async function submitChunk(input: {
   const promptVer = promptVersion();
   const glossary = await getGlossary(chunk.work_id);
 
-  if (cb.status === "expired") {
+  const late = Boolean(opts.mergedPr) && cb.status === "expired";
+  if (late) {
+    const other = await one<{ n: number }>(`select count(*)::int as n from claim_books where work_id = $1 and status = 'active'`, [chunk.work_id]);
+    if ((other?.n ?? 0) > 0) {
+      return { ok: false as const, error: "claimed_by_other", message: "Klaim asal sudah kedaluwarsa dan buku ini sedang dikerjakan kontributor lain. Jalankan ingest lagi setelah klaim itu selesai." };
+    }
+  }
+  if (cb.status === "expired" && !late) {
     return { ok: false as const, error: "claim_expired", message: "Klaim untuk buku ini sudah kedaluwarsa. Chunk yang sudah tersimpan tetap aman; klaim ulang buku untuk melanjutkan." };
   }
   if (cb.status === "revoked") {
@@ -441,7 +453,7 @@ export async function submitChunk(input: {
     await client.query("begin");
     const lock = await client.query(`select * from claim_books where id = $1 for update`, [cb.id]);
     const book = lock.rows[0];
-    if (!book || book.status !== "active") {
+    if (!book || (book.status !== "active" && !(late && book.status === "expired"))) {
       await client.query("rollback");
       return { ok: false as const, error: "claim_expired", message: "Klaim tidak lagi aktif (kedaluwarsa, selesai, atau dicabut)." };
     }
@@ -497,10 +509,23 @@ export async function submitChunk(input: {
         returning *`,
       [cb.id, accepted, total, LEASE_EXTENSION_MS, completed],
     );
+    // Work on one book keeps the rest of the same claim alive, so books waiting
+    // their turn in a multi-book or 100-book claim do not lapse. Each book
+    // still ends at its own 7-day hard cap.
     await client.query(
-      `update works set status = $2, updated_at = now() where id = $1 and status in ('claimed','in_progress','available')`,
-      [chunk.work_id, completed ? "qa" : "in_progress"],
+      `update claim_books set
+          lease_expires_at = greatest(lease_expires_at, least(hard_cap_at, now() + ($3::bigint * interval '1 millisecond'))),
+          updated_at = now()
+        where claim_id = $1 and id <> $2 and status = 'active'`,
+      [claim.id, cb.id, LEASE_EXTENSION_MS],
     );
+    // A late merged chunk does not take the book back: it stays available.
+    if (completed || !late) {
+      await client.query(
+        `update works set status = $2, updated_at = now() where id = $1 and status in ('claimed','in_progress','available')`,
+        [chunk.work_id, completed ? "qa" : "in_progress"],
+      );
+    }
     if (completed) {
       const other = await client.query(`select count(*)::int as n from claim_books where claim_id = $1 and status = 'active'`, [claim.id]);
       if (other.rows[0].n === 0) {
@@ -516,7 +541,7 @@ export async function submitChunk(input: {
 
     let qaSummary: { status: string; model: string } | null = null;
     if (completed) {
-      const qa = await runQaForWork(chunk.work_id, claim.id);
+      const qa = await runQaForWork(chunk.work_id, claim.id, { deferExternal: true });
       qaSummary = { status: qa.status, model: qa.model };
     }
 

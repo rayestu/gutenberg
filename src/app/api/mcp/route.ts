@@ -1,5 +1,7 @@
-import { NextRequest } from "next/server";
-import { getClaimInfo, getNextChunk, submitChunk, getProgress } from "@/lib/pipeline";
+import { after, NextRequest } from "next/server";
+import { editorEndpoint, auditEndpoint } from "@/lib/ai-review";
+import { getClaimInfo, getNextChunk, parseChunkPublicId, submitChunk, getProgress } from "@/lib/pipeline";
+import { runQaForWork } from "@/lib/qa";
 import { translationInstructions } from "@/lib/prompt";
 import { normalizeClaimCode } from "@/lib/hash";
 import { clientIp, rateLimit } from "@/lib/ratelimit";
@@ -118,6 +120,12 @@ async function callTool(name: string, args: any): Promise<{ payload: Record<stri
       paragraphs: args.paragraphs,
       clientInfo: args.client_info,
     });
+    // The last chunk finishes a book: answer the contributor now, then let the
+    // AI reviewers read the whole book. `bun run qa` picks up anything missed.
+    if (res.ok && !res.duplicate && res.book_status === "completed" && (editorEndpoint() || auditEndpoint())) {
+      const workId = parseChunkPublicId(args.chunk_id)!.workId;
+      after(() => runQaForWork(workId).catch((err) => console.error(`[qa] buku ${workId}:`, err instanceof Error ? err.message : err)));
+    }
     return { payload: res, isError: !res.ok };
   }
   if (name === "get_progress") {
@@ -154,6 +162,7 @@ export async function POST(req: NextRequest) {
 
   // Support JSON-RPC batches (array) as well as single messages.
   if (Array.isArray(body)) {
+    if (body.length > 20) return jsonRpcError(null, -32600, "Invalid Request: maksimal 20 pesan per batch.");
     const responses: unknown[] = [];
     for (const item of body) {
       const r = await handleMessage(item, req);

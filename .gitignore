@@ -6,7 +6,7 @@ data/*
 .env
 *.tsbuildinfo
 
-# Berkas kerja penerjemahan lokal: berisi kode klaim, jangan pernah di-commit.
-submissions/
+# Kode klaim kontributor (rahasia), dibuat oleh pack/klaim.ts.
+.klaim
 .DS_Store
 .claude/settings.local.json

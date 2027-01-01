@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Katalog",
-  description: "Telusuri katalog buku klasik domain publik berbahasa Indonesia: cari judul atau penulis, saring genre dan status, urutkan menurut popularitas.",
+  description: "Cari buku klasik yang sudah terbit dalam Bahasa Indonesia, atau pilih buku yang ingin kamu bantu terjemahkan.",
 };
 
 type SP = Record<string, string | string[] | undefined>;
@@ -82,12 +82,12 @@ export default async function KatalogPage({ searchParams }: { searchParams: Prom
             </>
           ) : activeGenreName ? (
             <>
-              Genre <strong>{activeGenreName}</strong> — {formatNumber(res.total)} karya yang lolos filter hak cipta.
+              Genre <strong>{activeGenreName}</strong>: {formatNumber(res.total)} buku.
             </>
           ) : (
             <>
-              {formatNumber(res.total)} karya bebas hak cipta (domain publik) di Indonesia. Klik judul untuk membaca
-              ringkasan, mengunduh versi terbit, atau membantu menerjemahkan buku yang belum tersedia.
+              {formatNumber(res.total)} buku yang sudah bebas hak cipta di Indonesia. Unduh yang sudah terbit, atau bantu
+              menerjemahkan yang belum.
             </>
           )}
         </p>
@@ -112,7 +112,7 @@ export default async function KatalogPage({ searchParams }: { searchParams: Prom
         <form className="filter-bar" action="/katalog" method="get" role="search">
           <label className="grow">
             Cari judul atau penulis
-            <input type="search" name="q" defaultValue={q} placeholder="mis. Sherlock, Austen, laut, sains" />
+            <input type="search" name="q" defaultValue={q} placeholder="mis. Sherlock atau Austen" />
           </label>
           <label>
             Genre
@@ -152,8 +152,9 @@ export default async function KatalogPage({ searchParams }: { searchParams: Prom
 
         <div className="result-line">
           <span>
-            Menampilkan {res.total === 0 ? 0 : (res.page - 1) * res.perPage + 1}–{Math.min(res.page * res.perPage, res.total)} dari{" "}
-            {formatNumber(res.total)} karya
+            {res.total === 0
+              ? "0 buku"
+              : `Menampilkan ${(res.page - 1) * res.perPage + 1}–${Math.min(res.page * res.perPage, res.total)} dari ${formatNumber(res.total)} buku`}
             {res.pages > 1 ? ` · halaman ${res.page} dari ${res.pages}` : ""}
           </span>
           {(q || genre || status !== "semua" || sort !== "populer") && (
@@ -165,7 +166,7 @@ export default async function KatalogPage({ searchParams }: { searchParams: Prom
       {res.items.length === 0 ? (
         <div className="panel soft">
           <p className="mb0">
-            Tidak ada karya yang cocok. Coba kata kunci lain, atau <Link href="/katalog">kembali ke seluruh katalog</Link>.
+            Tidak ada buku yang cocok. Coba kata kunci lain, atau <Link href="/katalog">kembali ke seluruh katalog</Link>.
             Buku dengan hak cipta yang belum jelas tidak ditampilkan di sini.
           </p>
         </div>

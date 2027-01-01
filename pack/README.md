@@ -11,7 +11,7 @@ Paket ini untuk kontributor yang memakai Claude Code, Codex, atau Gemini CLI. Al
    cd gutenberg
    bun install
    ```
-3. Atur server jika bukan default (`https://gutenberg.contoh.id`):
+3. Atur alamat situs (belum ada alamat publik; untuk pengembangan lokal pakai `http://localhost:3000`):
    ```bash
    export PACK_SERVER_URL="https://situs-kamu"
    ```
@@ -45,7 +45,7 @@ Setelah `validate` lulus, kamu boleh mengirim lewat PR alih-alih `submit` langsu
 2. Buka PR. CI (`.github/workflows/pack-validate.yml`) menjalankan validator yang sama untuk setiap file di `submissions/`.
 3. Setelah PR digabung, `bun run ingest:pr` mengirim semua chunk lewat pipeline yang sama dengan rute MCP (`submitChunk`), lengkap dengan validasi, idempotensi, perpanjangan lease, QA, dan pencatatan model. Di CI, langkah ini berjalan bila rahasia `DATABASE_URL` diatur; jika tidak, pengelola menjalankannya manual.
 
-Catatan: kode klaim tersimpan di file `.json` yang masuk PR sehingga terlihat publik. Setelah semua chunk diterima, kode tidak bisa dipakai lagi untuk mengubah terjemahan. Jangan membuka PR sebelum yakin siap; admin dapat mencabut klaim kapan pun.
+Kode klaim adalah rahasia dan tidak pernah masuk ke PR. `next` menyimpannya di `submissions/<slug>/.klaim` (diabaikan git), sedangkan file `.json` hanya memuat `claim_ref`, yaitu hash kode itu. CI menolak file yang memuat `claim_code` (format lama). PR yang digabung setelah klaim kedaluwarsa tetap diterima dan dikreditkan, kecuali buku itu sedang dikerjakan orang lain.
 
 ## Format file
 
@@ -53,8 +53,8 @@ Catatan: kode klaim tersimpan di file `.json` yang masuk PR sehingga terlihat pu
 
 ```json
 {
-  "chunk_id": "w6744-c000",
-  "work": { "id": 6744, "slug": "the-gift-of-the-magi-7256", "title": "The Gift of the Magi", "author": "O. Henry" },
+  "chunk_id": "w6417-c000",
+  "work": { "id": 6417, "slug": "the-gift-of-the-magi-7256", "title": "The Gift of the Magi", "author": "O. Henry" },
   "heading": null,
   "prompt_version": "id-en-v1.aku-kamu",
   "glossary": [{ "term": "Della", "rendering": "Della", "kind": "character" }],
@@ -66,9 +66,9 @@ Catatan: kode klaim tersimpan di file `.json` yang masuk PR sehingga terlihat pu
 
 ```json
 {
-  "claim_code": "GB-XXXX-XXXX-XXXX",
-  "chunk_id": "w6744-c000",
-  "work": { "id": 6744, "slug": "the-gift-of-the-magi-7256", "title": "The Gift of the Magi", "author": "O. Henry" },
+  "claim_ref": "sha256 dari kode klaim, diisi otomatis",
+  "chunk_id": "w6417-c000",
+  "work": { "id": 6417, "slug": "the-gift-of-the-magi-7256", "title": "The Gift of the Magi", "author": "O. Henry" },
   "client_info": { "model": "nama-model", "provider": "penyedia", "client": "claude-code", "version": "1.0" },
   "paragraphs": [{ "id": "p0001", "text": "..." }]
 }
@@ -79,10 +79,10 @@ Catatan: kode klaim tersimpan di file `.json` yang masuk PR sehingga terlihat pu
 ## Aturan klaim
 
 - **2 jam** untuk chunk pertama sejak klaim; klaim gugur bila lewat.
-- Setiap chunk yang diterima memperpanjang lease **12 jam**.
+- Setiap chunk yang diterima memperpanjang lease **12 jam**, termasuk untuk buku lain dalam klaim yang sama.
 - Batas keras **7 hari** per buku.
-- Chunk yang sudah diterima tetap tersimpan bila klaim kedaluwarsa; penyokong berikutnya melanjutkan chunk yang belum ada.
-- Kontributor dengan ≥ 20% chunk dicantumkan sebagai co-supporter.
+- Chunk yang sudah diterima tetap tersimpan bila klaim kedaluwarsa; kontributor berikutnya melanjutkan chunk yang belum ada.
+- Semua kontributor yang chunk-nya dipakai dicantumkan di kredit.
 - Kredit persis: **"Terjemahan disupport oleh [nama]"** — hanya setelah lolos validasi, QA, dan gerbang penerbitan.
 - Lisensi: **CC BY 4.0**.
 

@@ -3,10 +3,14 @@
  * They need the Postgres/PGlite server (`bun run db:up`) and skip cleanly when
  * it is not reachable. Every row created here is removed at the end.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { closePool, one, q } from "../src/lib/db";
-import { createClaim, getClaimBooks } from "../src/lib/claims";
+import { createClaim, getClaimBooks, getClaimById, sweepExpiredClaims } from "../src/lib/claims";
+import { normalizeClaimCode, sha256Hex } from "../src/lib/hash";
+import { runQaForWork } from "../src/lib/qa";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { getNextChunk, submitChunk } from "../src/lib/pipeline";
 import { computeCreditSnapshot } from "../src/lib/credit";
 import { evaluatePublishGate } from "../src/lib/build";
@@ -102,7 +106,7 @@ afterAll(async () => {
 });
 
 describe("claims, leases, resume and credit (DB integration)", () => {
-  it("enforces one active claim, expires leases, resumes accepted chunks, credits ≥20% co-supporters and blocks on pending audit", async (ctx) => {
+  it("enforces one active claim, expires leases, resumes accepted chunks, credits every contributor and blocks on pending audit", async (ctx) => {
     if (!dbAvailable) return ctx.skip();
     const workId = await makeWork(5, "lima");
     const user1 = await makeUser("satu");
@@ -183,7 +187,7 @@ describe("claims, leases, resume and credit (DB integration)", () => {
     expect(gateBlocked.qaStatus).toBe("passed");
     expect(gateBlocked.auditPending).toBeGreaterThan(0);
 
-    // Credit: finisher gets the exact line; 1/5 = 20% earns co-supporter status.
+    // Credit: finisher gets the exact line; everyone else is listed too.
     const credit = await computeCreditSnapshot(workId);
     expect(credit.credit_line).toBe("Terjemahan disupport oleh " + (await one<{ display_name: string }>(`select display_name from users where id = $1`, [user2]))!.display_name);
     expect(credit.co_supporters).toHaveLength(1);
@@ -205,7 +209,7 @@ describe("claims, leases, resume and credit (DB integration)", () => {
     expect(gateAgain.ok).toBe(false);
   }, 60_000);
 
-  it("does not credit a co-supporter below 20% (1 of 6 chunks)", async (ctx) => {
+  it("credits a contributor with a single chunk, however small the share", async (ctx) => {
     if (!dbAvailable) return ctx.skip();
     const workId = await makeWork(6, "enam");
     const user1 = await makeUser("tiga");
@@ -238,9 +242,135 @@ describe("claims, leases, resume and credit (DB integration)", () => {
 
     const credit = await computeCreditSnapshot(workId);
     expect(credit.contributors.find((c) => c.user_id === user1)?.pct).toBeCloseTo(1 / 6, 2);
-    expect(credit.co_supporters).toEqual([]);
-    expect(credit.co_supporter_lines).toEqual([]);
+    expect(credit.co_supporters.map((c) => c.user_id)).toEqual([user1]);
+    expect(credit.co_supporter_lines).toHaveLength(1);
   }, 60_000);
+
+  it("keeps queued books in a multi-book claim alive and closes the claim when they lapse", async (ctx) => {
+    if (!dbAvailable) return ctx.skip();
+    const a = await makeWork(2, "antre-a");
+    const b = await makeWork(2, "antre-b");
+    const user = await makeUser("antre");
+    const claim = await createClaim({ userId: user, mode: "multi", workIds: [a, b], acceptLicence: true });
+    if (!claim.ok) throw new Error(claim.message);
+    const minutesLeft = async (workId: number) =>
+      (await one<{ m: number }>(`select extract(epoch from lease_expires_at - now())::int / 60 as m from claim_books where claim_id = $1 and work_id = $2`, [claim.claimId, workId]))!.m;
+    expect(await minutesLeft(b)).toBeLessThanOrEqual(120);
+
+    expect((await submitChunk({ code: claim.code, chunkId: `w${a}-c000`, paragraphs: translated("p0001", 0) })).ok).toBe(true);
+    expect(await minutesLeft(b)).toBeGreaterThan(700);
+
+    // The hard cap still wins over the extension.
+    await q(`update claim_books set hard_cap_at = now() + interval '3 hours', lease_expires_at = now() + interval '1 hour' where claim_id = $1 and work_id = $2`, [claim.claimId, b]);
+    expect((await submitChunk({ code: claim.code, chunkId: `w${a}-c001`, paragraphs: translated("p0002", 1) })).ok).toBe(true);
+    expect(await minutesLeft(b)).toBeLessThanOrEqual(180);
+
+    // Book a is done; when b lapses the claim must close as expired, not "done".
+    await q(`update claim_books set lease_expires_at = now() - interval '1 minute' where claim_id = $1 and work_id = $2`, [claim.claimId, b]);
+    await sweepExpiredClaims();
+    expect((await getClaimById(claim.claimId))!.status).toBe("expired");
+    const next = await getNextChunk(claim.code);
+    expect(next.ok).toBe(false);
+    if (!next.ok) {
+      expect(next.error).toBe("claim_expired");
+      expect(next.message).toContain("1 dari 2 buku selesai");
+    }
+  }, 60_000);
+
+  it("accepts a merged pull request after the claim expired, without the code and without taking the book back", async (ctx) => {
+    if (!dbAvailable) return ctx.skip();
+    const workId = await makeWork(3, "pr");
+    const user1 = await makeUser("pr-satu");
+    const user2 = await makeUser("pr-dua");
+    const claim = await createClaim({ userId: user1, mode: "single", workIds: [workId], acceptLicence: true, route: "github" });
+    if (!claim.ok) throw new Error(claim.message);
+    const claimRef = sha256Hex(normalizeClaimCode(claim.code));
+    await q(`update claim_books set lease_expires_at = now() - interval '1 minute' where claim_id = $1`, [claim.claimId]);
+
+    // The public hash is not a credential, and an expired code stays expired online.
+    const asCode = await submitChunk({ code: claimRef, chunkId: `w${workId}-c000`, paragraphs: translated("p0001", 0) });
+    expect(!asCode.ok && asCode.error).toBe("invalid_code");
+    const online = await submitChunk({ code: claim.code, chunkId: `w${workId}-c000`, paragraphs: translated("p0001", 0) });
+    expect(!online.ok && online.error).toBe("claim_expired");
+
+    const merged = (i: number) =>
+      submitChunk({ code: "", chunkId: `w${workId}-c00${i}`, paragraphs: translated(`p000${i + 1}`, i) }, { mergedPr: { claimRef } });
+    expect((await merged(0)).ok).toBe(true);
+    expect((await one<{ status: string }>(`select status from works where id = $1`, [workId]))!.status).toBe("available");
+
+    // Someone else holds the book now: leave it alone.
+    const other = await createClaim({ userId: user2, mode: "single", workIds: [workId], acceptLicence: true });
+    if (!other.ok) throw new Error(other.message);
+    const blocked = await merged(1);
+    expect(!blocked.ok && blocked.error).toBe("claimed_by_other");
+    await q(`update claim_books set lease_expires_at = now() - interval '1 minute' where claim_id = $1`, [other.claimId]);
+
+    expect((await merged(1)).ok).toBe(true);
+    expect((await merged(2)).ok).toBe(true);
+    expect((await one<{ status: string }>(`select status from works where id = $1`, [workId]))!.status).toBe("qa");
+    expect((await computeCreditSnapshot(workId)).finisher.user_id).toBe(user1);
+  }, 60_000);
+
+  describe("AI review", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("reads every paragraph, blocks on real problems, and never passes an audit sample by itself", async (ctx) => {
+      if (!dbAvailable) return ctx.skip();
+      const workId = await makeWork(3, "qa");
+      const user = await makeUser("qa");
+      const claim = await createClaim({ userId: user, mode: "single", workIds: [workId], acceptLicence: true });
+      if (!claim.ok) throw new Error(claim.message);
+
+      const seen = new Set<string>();
+      let issues: unknown[] = [];
+      let fail = false;
+      const server = createServer((req, res) => {
+        let body = "";
+        req.on("data", (d) => (body += d));
+        req.on("end", () => {
+          if (fail) return void res.writeHead(400).end();
+          const msg = JSON.parse(JSON.parse(body).messages[1].content);
+          let reply: unknown;
+          if (msg.book) {
+            for (const p of msg.paragraphs) seen.add(p.id);
+            reply = { issues };
+          } else reply = { paragraphs: msg.paragraphs.map((p: any) => ({ id: p.id, text: "Terjemahan pembanding yang berbeda." })) };
+          res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) } }] }));
+        });
+      });
+      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+      vi.stubEnv("QA_API_BASE", `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+      vi.stubEnv("QA_API_KEY", "kunci-uji");
+      vi.stubEnv("QA_MODEL", "editor-uji");
+      vi.stubEnv("AUDIT_MODEL", "audit-uji");
+      vi.stubEnv("AUDIT_MAX_DIVERGENCE", "");
+      try {
+        for (let i = 0; i < 3; i++) await submitChunk({ code: claim.code, chunkId: `w${workId}-c00${i}`, paragraphs: translated(`p000${i + 1}`, i) });
+        // The last submission answers right away; the gate waits for the AI.
+        expect(seen.size).toBe(0);
+        expect((await evaluatePublishGate(workId)).qaStatus).toBe("flagged");
+
+        const good = await runQaForWork(workId);
+        expect(good).toMatchObject({ status: "passed", model: "editor-uji" });
+        expect([...seen].sort()).toEqual(["p0001", "p0002", "p0003"]);
+        const samples = await q<{ status: string; model: string; divergence: string }>(`select status, model, divergence from audit_samples where work_id = $1`, [workId]);
+        expect(samples.length).toBeGreaterThan(0);
+        for (const s of samples) {
+          expect(s).toMatchObject({ status: "pending", model: "audit-uji" });
+          expect(Number(s.divergence)).toBeGreaterThan(0.3);
+        }
+
+        issues = [{ chunk_index: 1, paragraph_id: "p0002", severity: "major", problem: "Salah arti." }];
+        expect((await runQaForWork(workId)).status).toBe("failed");
+        fail = true;
+        const broken = await runQaForWork(workId);
+        expect(broken.status).toBe("failed");
+        expect(broken.model).toBe("qa-heuristik-lokal-v1"); // no credit for a model that did not finish
+      } finally {
+        server.close();
+      }
+    }, 60_000);
+  });
 
   it("rejects claims without licence acceptance and invalid single selections", async (ctx) => {
     if (!dbAvailable) return ctx.skip();

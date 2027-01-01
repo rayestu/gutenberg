@@ -1,8 +1,13 @@
 {
-  "name": "gutenberg-id",
+  "name": "buku-klasik-gratis",
   "version": "0.1.0",
   "private": true,
-  "description": "80 Ribu Buku Klasik Gratis — Project Gutenberg dalam Bahasa Indonesia",
+  "description": "Buku Klasik Gratis: buku domain publik dari Project Gutenberg dalam Bahasa Indonesia",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rayestu/gutenberg.git"
+  },
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
@@ -10,6 +15,9 @@
     "db:up": "bun scripts/db-server.ts",
     "db:migrate": "bun scripts/db-migrate.ts",
     "db:reset": "bun scripts/db-reset.ts",
+    "db:backup": "bun scripts/db-backup.ts",
+    "curation": "bun scripts/apply-curation.ts",
+    "qa": "bun scripts/run-qa.ts",
     "ingest": "bun scripts/ingest-catalogue.ts",
     "sources": "bun scripts/fetch-sources.ts",
     "seed": "bun scripts/seed.ts",

@@ -27,8 +27,8 @@ export const GENRE_SLUGS = GENRES.map((g) => g.slug);
 const RULES: Array<{ slug: string; re: RegExp }> = [
   { slug: "puisi", re: /\bpoetry\b|\bpoems?\b|\bpoetical\b|\bverse\b|\bsonnets?\b|\bballads?\b/i },
   { slug: "drama", re: /\bdrama\b|\bplays?\b|\btheat(?:re|er)\b|\btraged(?:y|ies)\b|\bcomed(?:y|ies)\b|\bshakespeare\b/i },
-  { slug: "misteri", re: /\bmystery\b|\bdetective\b|\bsherlock\b|\bhorror\b|\bghost\b|\bgothic\b|\bcrime\b|\bmurder\b|\bholmes\b|\bpoe\b|\bsuspense\b|\bthriller\b/i },
-  { slug: "anak", re: /\bchildren'?s?\b|\bjuvenile\b|\bfairy[- ]?tales?\b|\bfables?\b|\bnursery\b|\bpicture books?\b|\balice\b|\bwizard of oz\b|\bpeter pan\b|\bgrimm\b|\bandersen\b|\byouth\b/i },
+  { slug: "misteri", re: /\bmyster(?:y|ies)\b|\bdetectives?\b|\bsherlock\b|\bhorror\b|\bvampires?\b|\bghosts?\b|\bgothic\b|\bcrime\b|\bmurder\b|\bholmes\b|\bpoe\b|\bsuspense\b|\bthriller\b/i },
+  { slug: "anak", re: /\bchildren['’]s (?:stories|literature|books?|poetry|fiction|songs|plays|periodicals)\b|\bchildren & young\b|\bjuvenile\b|\bfairy[- ]?tales?\b|\bfables?\b|\bnursery\b|\bpicture books?\b|\balice\b|\bwizard of oz\b|\bpeter pan\b|\bgrimm\b|\bandersen\b|\byouth\b/i },
   { slug: "petualangan", re: /\badventure\b|\btravel\b|\bvoyages?\b|\bexploration\b|\bexplorers?\b|\bsea stories\b|\bpirates?\b|\brobinson\b|\bcrusoe\b|\baround the world\b|\bcastaways?\b/i },
   { slug: "sains", re: /\bscience\b|\bastronomy\b|\bphysics\b|\bchemistry\b|\bbiology\b|\bevolution\b|\bnatural history\b|\bmathematics\b|\btechnology\b|\bengineering\b|\bmedicine\b|\bgeology\b|\bbotany\b|\bzoology\b|\binventions?\b|\bphilosophy of nature\b/i },
   { slug: "agama", re: /\breligion\b|\btheology\b|\bbible\b|\bchristian\b|\bislam\b|\bquran\b|\bkoran\b|\bbuddh\b|\bhindu\b|\bmythology\b|\bspiritual\b|\bdevotional?\b|\bsaints?\b|\bchurch\b|\bjewish\b|\bjudaism\b|\bchristmas\b|\bhymns?\b/i },
@@ -54,7 +54,17 @@ export function mapGenres(input: { subjects?: string[]; bookshelves?: string[]; 
     if (title && re.test(title)) score += 1;
     if (score > 0) scores.set(slug, score);
   }
+  // Subjects like "Christmas stories" or "France -- History -- Fiction" describe
+  // what a novel is about; they do not make it a religious or history book.
+  const isFiction = /\bfiction\b|\b(?:love|sea|christmas|adventure|short|ghost|humorous|horror|war|mystery|detective|nature) (?:stories|tales)\b/i.test(subjects);
+  if (isFiction) {
+    for (const slug of ["agama", "sejarah", "filsafat", "sosial", "sains", "biografi"]) scores.delete(slug);
+  }
   if (scores.size === 0) return ["fiksi"];
+  // Children's and mystery/horror books are easier to find under their own
+  // genre than under general fiction, when the subjects themselves say so.
+  const special = ["anak", "misteri"].find((slug) => scores.has(slug) && RULES.find((r) => r.slug === slug)!.re.test(subjects));
+  if (special && scores.has("fiksi")) scores.set(special, scores.get("fiksi")! + 1);
   const sorted = [...scores.entries()].sort((a, b) => {
     if (b[1] !== a[1]) return b[1] - a[1];
     return GENRE_SLUGS.indexOf(a[0]) - GENRE_SLUGS.indexOf(b[0]);

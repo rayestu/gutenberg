@@ -251,6 +251,12 @@ p { margin: 0 0 0.85em; }
 .genre-chip.active { background: #e5e0cc; border-color: #8f8a72; color: #111; font-weight: bold; }
 .genre-chip .n { color: var(--muted); font-size: 0.78rem; margin-left: 3px; }
 
+@media (max-width: 640px) {
+  /* The genre menu in the filter form does the same job; keep the first book within reach. */
+  .genre-strip { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; }
+  .genre-chip { flex: none; }
+}
+
 .filter-bar {
   display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;
   padding: 10px 12px; border: 1px solid var(--border); background: var(--panel-bg); margin: 12px 0 4px;
@@ -334,7 +340,7 @@ p { margin: 0 0 0.85em; }
 
 .field { display: block; margin: 10px 0; font-size: 0.9rem; }
 .field span.flabel { display: block; font-weight: bold; margin-bottom: 3px; }
-.field input[type="text"], .field input[type="password"], .field input[type="email"], .field textarea, .field select {
+.field input[type="text"], .field input[type="search"], .field input[type="password"], .field input[type="email"], .field textarea, .field select {
   width: 100%; padding: 7px 9px; border: 1px solid #a9a48c; font: inherit; font-size: 0.95rem; background: #fff; border-radius: 0;
 }
 .field textarea { resize: vertical; }

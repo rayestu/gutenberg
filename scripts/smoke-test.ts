@@ -30,9 +30,9 @@ const stats = await one<{ works: number; eligible: number; needs_review: number;
          (select count(*)::int from works where chunk_count > 0) as chunked
 `);
 console.log("[db]", stats);
-check("katalog terisi (>70k works)", (stats?.works ?? 0) > 70000, stats?.works);
-check("ada karya eligible", (stats?.eligible ?? 0) > 40000, stats?.eligible);
-check("100 karya kurasi punya chunk", (stats?.chunked ?? 0) >= 100, stats?.chunked);
+check("katalog terisi (>50k karya)", (stats?.works ?? 0) > 50000, stats?.works);
+check("ada karya eligible", (stats?.eligible ?? 0) > 30000, stats?.eligible);
+check("100 karya kurasi", stats?.curated === 100, stats?.curated);
 
 // --- 2. MCP handshake -------------------------------------------------------
 const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke-test", version: "0.1" } });

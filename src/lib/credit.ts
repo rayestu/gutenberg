@@ -1,5 +1,5 @@
 import { q, one } from "./db";
-import { CREDIT_PREFIX, CO_SUPPORTER_THRESHOLD, LICENCE_CODE, LICENCE_NAME, LICENCE_URL } from "./config";
+import { CREDIT_PREFIX, LICENCE_CODE, LICENCE_NAME, LICENCE_URL } from "./config";
 
 export interface CreditModel {
   model: string | null;
@@ -17,7 +17,6 @@ export interface CreditSnapshot {
   licence: string;
   licence_name: string;
   licence_url: string;
-  threshold: number;
   models: CreditModel[];
   model_line: string;
   qa_model: string | null;
@@ -53,9 +52,8 @@ export function buildModelLine(models: Array<{ model: string | null; provider: s
 
 /**
  * Compute who gets credit for a finished work. The finisher (claim whose
- * book reached completion) gets "Terjemahan disupport oleh [nama]". Earlier
- * contributors whose accepted chunks reach the co-supporter threshold
- * (default 20% of chunks) are listed as co-supporters.
+ * book reached completion) gets "Terjemahan disupport oleh [nama]". Everyone
+ * else with at least one accepted chunk is listed as a co-supporter.
  */
 export async function computeCreditSnapshot(workId: number): Promise<CreditSnapshot> {
   const totalRow = await one<{ n: number }>(`select count(*)::int as n from chunks where work_id = $1`, [workId]);
@@ -115,7 +113,7 @@ export async function computeCreditSnapshot(workId: number): Promise<CreditSnaps
   }
 
   const co_supporters = contributors
-    .filter((c) => c.user_id !== finisher.user_id && c.chunks > 0 && c.pct >= CO_SUPPORTER_THRESHOLD)
+    .filter((c) => c.user_id !== finisher.user_id && c.chunks > 0)
     .sort((a, b) => b.chunks - a.chunks)
     .map((c) => ({ ...c, pct: Number(c.pct.toFixed(3)) }));
 
@@ -141,7 +139,6 @@ export async function computeCreditSnapshot(workId: number): Promise<CreditSnaps
     licence: LICENCE_CODE,
     licence_name: LICENCE_NAME,
     licence_url: LICENCE_URL,
-    threshold: CO_SUPPORTER_THRESHOLD,
     models,
     model_line: buildModelLine(models, qa?.model ?? null),
     qa_model: qa?.model ?? null,

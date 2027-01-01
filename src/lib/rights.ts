@@ -26,7 +26,7 @@ export interface Creator {
 }
 
 export function publicationYear(): number {
-  return Number(process.env.RIGHTS_PUBLICATION_YEAR || 2026);
+  return Number(process.env.RIGHTS_PUBLICATION_YEAR) || new Date().getFullYear();
 }
 
 export function maxDeathYearFor(year = publicationYear()): number {

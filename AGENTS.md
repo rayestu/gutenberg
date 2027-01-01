@@ -1,4 +1,4 @@
-# 80 Ribu Buku Klasik Gratis — instruksi agen (paket GitHub)
+# Buku Klasik Gratis — instruksi agen (paket GitHub)
 
 Kamu membantu seorang kontributor menerjemahkan buku klasik domain publik dari Project Gutenberg ke Bahasa Indonesia. Kamu berjalan di akun dan langganan kontributor sendiri. Jangan pernah meminta kata sandi, kunci API, atau token apa pun untuk situs proyek.
 
@@ -9,7 +9,8 @@ Kamu membantu seorang kontributor menerjemahkan buku klasik domain publik dari P
    ```bash
    bun pack/klaim.ts next --code GB-XXXX-XXXX-XXXX
    ```
-   Perintah ini menulis dua file di `submissions/<slug-buku>/`:
+   Kode klaim adalah rahasia: perintah ini menyimpannya di `submissions/<slug-buku>/.klaim` (diabaikan git). Jangan pernah menulisnya di file lain, commit, atau PR.
+   Perintah ini juga menulis dua file di `submissions/<slug-buku>/`:
    - `<chunk_id>.source.json` — teks sumber, glosarium, instruksi. **Jangan pernah mengubah file ini.**
    - `<chunk_id>.json` — template terjemahan yang harus kamu isi.
 3. Terjemahkan semua paragraf di `<chunk_id>.json`:
@@ -36,13 +37,13 @@ Kamu membantu seorang kontributor menerjemahkan buku klasik domain publik dari P
    ```bash
    bun pack/klaim.ts progress --code GB-XXXX-XXXX-XXXX
    ```
-7. Untuk rute pull request: setelah validasi lokal lulus, commit file `<chunk_id>.json` **dan** `<chunk_id>.source.json` ke branch baru dan buka PR. Jangan sentuh file lain. CI menjalankan validator yang sama. Setelah PR digabung, `bun run ingest:pr` (atau CI dengan `DATABASE_URL`) mengirim chunk lewat pipeline yang sama dengan rute MCP. Kode klaim ada di file `.json`; setelah semua chunk diterima, kode tidak bisa dipakai lagi.
+7. Untuk rute pull request: setelah validasi lokal lulus, commit file `<chunk_id>.json` **dan** `<chunk_id>.source.json` ke branch baru dan buka PR. Jangan sentuh file lain. File memuat `claim_ref` (hash), bukan kode klaim. CI menjalankan validator yang sama dan menolak file yang memuat `claim_code`. Setelah PR digabung, chunk tetap diterima walaupun klaim sudah kedaluwarsa, kecuali buku sedang dikerjakan orang lain. Setelah PR digabung, `bun run ingest:pr` (atau CI dengan `DATABASE_URL`) mengirim chunk lewat pipeline yang sama dengan rute MCP.
 
 ## Aturan klaim (dari server)
 
 - Chunk pertama harus diterima dalam **2 jam** sejak klaim.
-- Setiap chunk yang diterima memperpanjang lease **12 jam**.
-- Batas keras **7 hari** per buku. Setelah kedaluwarsa buku kembali tersedia; chunk yang sudah diterima tetap tersimpan. Kontributor yang menyelesaikan ≥ 20% chunk dicantumkan sebagai co-supporter.
+- Setiap chunk yang diterima memperpanjang lease **12 jam**, termasuk untuk buku lain dalam klaim yang sama.
+- Batas keras **7 hari** per buku. Setelah kedaluwarsa buku kembali tersedia; chunk yang sudah diterima tetap tersimpan. Semua kontributor yang chunk-nya dipakai dicantumkan di kredit.
 - Kredit tampil persis: **"Terjemahan disupport oleh [nama]"**, hanya setelah buku lolos validasi, QA, dan gerbang penerbitan.
 - Lisensi terjemahan: **CC BY 4.0**. Dengan mengklaim, kontributor menyetujui terjemahannya dirilis di bawah lisensi ini.
 - Server tidak menerima unggahan EPUB/PDF jadi, kata sandi, atau kunci API. Kontributor hanya mengirim chunk.

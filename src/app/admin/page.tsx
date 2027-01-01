@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -174,9 +175,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           `select id, status, model, created_at, report from qa_runs where work_id = $1 order by id desc limit 1`,
           [w.id],
         ),
-        q<{ id: number; status: string; chunk_index: number | null; notes: string | null; model: string | null }>(
-          `select s.id, s.status, c.chunk_index, s.notes, s.model
+        q<{ id: number; status: string; chunk_index: number | null; notes: string | null; model: string | null; source: Array<{ id: string; text: string }> | null; translated: Array<{ id: string; text: string }> | null }>(
+          `select s.id, s.status, c.chunk_index, s.notes, s.model, c.paragraphs as source, cs.paragraphs as translated
              from audit_samples s left join chunks c on c.id = s.chunk_id
+             left join chunk_submissions cs on cs.chunk_id = s.chunk_id and cs.status = 'accepted'
             where s.work_id = $1 order by (s.status = 'pending') desc, s.id`,
           [w.id],
         ),
@@ -192,7 +194,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <h1>Admin</h1>
           <p className="lead" style={{ marginBottom: 4 }}>
             Masuk sebagai <strong>{admin.display_name}</strong>. Kurasi, tinjauan hak cipta, QA &amp; penerbitan, klaim, glosarium,
-            dan pengguna.
+            dan kontributor.
           </p>
         </div>
         <form action={logoutAction}>
@@ -216,7 +218,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <a href="#kurasi">Kurasi</a>
         <a href="#hak-cipta">Hak cipta</a>
         <a href="#glosarium">Glosarium</a>
-        <a href="#pengguna">Pengguna</a>
+        <a href="#pengguna">Kontributor</a>
       </div>
 
       {/* ---------------------------------------------------------------- */}
@@ -237,7 +239,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </div>
           <div className="stat">
             <span className="num">{formatNumber(dash?.chunks_today ?? 0)}</span>
-            <span className="lbl">Chunk diterima hari ini ({dash?.chunks_7d ?? 0} / 7 hari)</span>
+            <span className="lbl">Bagian diterima hari ini ({dash?.chunks_7d ?? 0} / 7 hari)</span>
           </div>
           <div className="stat">
             <span className="num">{formatNumber(dash?.pending_audits ?? 0)}</span>
@@ -287,7 +289,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             ) : (
               <p className="small muted mb0">Belum ada penolakan validasi.</p>
             )}
-            <h2 style={{ marginTop: 14 }}>Chunk per hari (7 hari)</h2>
+            <h2 style={{ marginTop: 14 }}>Bagian per hari (7 hari)</h2>
             {daily.length ? (
               <table className="data">
                 <thead><tr><th>Tanggal</th><th>Diterima</th><th>Ditolak</th></tr></thead>
@@ -308,7 +310,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <section className="admin-section" id="qa">
         <h2 className="section-title">Antrean QA &amp; gerbang penerbitan</h2>
         <p className="small muted">
-          Gerbang penerbitan: semua chunk diterjemahkan + QA pass berstatus <code>passed</code> + semua sampel audit acak sudah
+          Gerbang penerbitan: semua bagian diterjemahkan + QA pass berstatus <code>passed</code> + semua sampel audit acak sudah
           ditandai <code>passed</code> (tidak ada yang <code>pending</code> atau <code>flagged</code>). Override admin wajib
           disertai catatan dan tercatat di riwayat buku.
         </p>
@@ -323,7 +325,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                     <Link href={`/buku/${w.slug}`}>{w.title}</Link>
                   </h3>
                   <div className="small muted">
-                    Buku #{w.id} · {w.chunk_count ?? "?"} chunk · diperbarui {formatDateTimeId(w.updated_at)}
+                    Buku #{w.id} · {w.chunk_count ?? "?"} bagian · diperbarui {formatDateTimeId(w.updated_at)}
                   </div>
                 </div>
                 <div>
@@ -334,7 +336,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <table className="data" style={{ marginTop: 10 }}>
                 <tbody>
                   <tr>
-                    <th style={{ width: 190 }}>Chunk</th>
+                    <th style={{ width: 190 }}>Bagian</th>
                     <td>{gate.accepted}/{gate.total} diterima</td>
                   </tr>
                   <tr>
@@ -349,7 +351,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                             <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
                               {qaRun.report.heuristic_issues.slice(0, 6).map((it: any, i: number) => (
                                 <li key={i}>
-                                  <code>{it.code}</code> {it.chunk_index != null ? `(chunk ${it.chunk_index})` : ""}: {it.message}
+                                  <code>{it.code}</code> {it.chunk_index != null ? `(bagian ${it.chunk_index})` : ""}: {it.message}
                                 </li>
                               ))}
                             </ul>
@@ -366,10 +368,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                       {samples.length ? (
                         <div className="table-wrap">
                           <table className="data">
-                            <thead><tr><th>#</th><th>Chunk</th><th>Status</th><th>Model</th><th>Catatan</th><th>Aksi</th></tr></thead>
+                            <thead><tr><th>#</th><th>Bagian</th><th>Status</th><th>Model</th><th>Catatan</th><th>Aksi</th></tr></thead>
                             <tbody>
                               {samples.map((s) => (
-                                <tr key={s.id}>
+                                <Fragment key={s.id}>
+                                <tr>
                                   <td>{s.id}</td>
                                   <td>{s.chunk_index ?? "-"}</td>
                                   <td><span className={`badge badge-${s.status === "passed" ? "published" : s.status === "flagged" ? "danger" : "claimed"}`}>{s.status}</span></td>
@@ -390,6 +393,27 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                                     </form>
                                   </td>
                                 </tr>
+                                {s.source && s.translated ? (
+                                  <tr>
+                                    <td colSpan={6}>
+                                      <details>
+                                        <summary>Bandingkan teks asli dan terjemahan ({s.source.length} paragraf)</summary>
+                                        <table className="data" style={{ marginTop: 6 }}>
+                                          <thead><tr><th style={{ width: "50%" }}>Asli</th><th>Terjemahan</th></tr></thead>
+                                          <tbody>
+                                            {s.source.map((p) => (
+                                              <tr key={p.id}>
+                                                <td lang="en">{p.text}</td>
+                                                <td>{s.translated?.find((x) => x.id === p.id)?.text ?? "-"}</td>
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      </details>
+                                    </td>
+                                  </tr>
+                                ) : null}
+                                </Fragment>
                               ))}
                             </tbody>
                           </table>
@@ -487,7 +511,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <div className="table-wrap">
             <table className="data">
               <thead>
-                <tr><th>#</th><th>Penyokong</th><th>Mode / rute</th><th>Buku &amp; progres</th><th>Lease</th><th>Aksi</th></tr>
+                <tr><th>#</th><th>Kontributor</th><th>Mode / rute</th><th>Buku &amp; progres</th><th>Mulai</th><th>Aksi</th></tr>
               </thead>
               <tbody>
                 {activeClaims.map((c) => (
@@ -502,9 +526,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                         const pct = b.total > 0 ? Math.round((b.accepted / b.total) * 100) : 0;
                         return (
                           <div key={b.cb_id} style={{ marginBottom: 4 }}>
-                            <strong>{b.title}</strong> — {b.accepted}/{b.total} chunk ({pct}%) · {b.status}
+                            <strong>{b.title}</strong> — {b.accepted}/{b.total} bagian ({pct}%) · {b.status}
                             <div className="small muted">
-                              lease {b.status === "active" ? `sisa ± ${relativeDuration(leaseMs)}` : "—"} · batas keras ± {relativeDuration(hardMs)}
+                              sisa waktu {b.status === "active" ? `± ${relativeDuration(leaseMs)}` : "—"} · batas keras ± {relativeDuration(hardMs)}
                             </div>
                           </div>
                         );
@@ -736,14 +760,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       {/* ---------------------------------------------------------------- */}
       <section className="admin-section" id="pengguna">
-        <h2 className="section-title">Pengguna ({formatNumber(dash?.total_users ?? 0)} kontributor)</h2>
-        <p className="small muted">Kontributor tidak punya akun; baris di sini dibuat otomatis dari nama penyokong saat klaim.</p>
+        <h2 className="section-title">Kontributor ({formatNumber(dash?.total_users ?? 0)})</h2>
+        <p className="small muted">Kontributor tidak punya akun; baris di sini dibuat otomatis dari nama yang ditulis saat klaim.</p>
         {users.length === 0 ? (
           <div className="panel soft"><p className="mb0">Belum ada kontributor.</p></div>
         ) : (
           <div className="table-wrap">
             <table className="data">
-              <thead><tr><th>#</th><th>Nama penyokong</th><th>Klaim (aktif)</th><th>Terdaftar</th><th>Status</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>#</th><th>Nama</th><th>Klaim (aktif)</th><th>Terdaftar</th><th>Status</th><th>Aksi</th></tr></thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id}>

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { WorkCard } from "@/lib/catalogue";
 import { BookCover } from "@/components/BookCover";
-import { CREDIT_PREFIX } from "@/lib/config";
 import { estimateWork, formatNumber, relativeDuration } from "@/lib/format";
 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
@@ -23,13 +22,13 @@ export function CreditLine({ card, showPlaceholder = true }: { card: WorkCard; s
     return (
       <span className="credit pending">
         {card.worker
-          ? `Sudah diterjemahkan oleh ${card.worker} — menunggu pemeriksaan kualitas (QA) & penerbitan.`
-          : "Menunggu pemeriksaan kualitas (QA) & penerbitan; kredit diberikan setelah terbit."}
+          ? `Sudah diterjemahkan oleh ${card.worker}, menunggu pemeriksaan kualitas.`
+          : "Menunggu pemeriksaan kualitas. Kredit tampil setelah terbit."}
       </span>
     );
   }
-  if (!showPlaceholder) return null;
-  return <span className="credit pending">{CREDIT_PREFIX}: belum ada — support penerjemahan buku ini</span>;
+  if (!showPlaceholder || card.status !== "available") return null;
+  return <span className="credit pending">Belum diterjemahkan. Namamu bisa tercantum di sini.</span>;
 }
 
 export function ProgressMini({ card }: { card: WorkCard }) {
@@ -83,7 +82,7 @@ export function BookDownloads({ card, small = true }: { card: WorkCard; small?: 
 export function BookRow({ card, showDetailButton = true, extraAction }: { card: WorkCard; showDetailButton?: boolean; extraAction?: React.ReactNode }) {
   const displayTitle = card.officialTitle || card.title;
   const meta: string[] = [card.author];
-  if (card.issuedYear) meta.push(String(card.issuedYear));
+  if (card.yearLabel) meta.push(card.yearLabel);
   if (card.primaryGenreName) meta.push(card.primaryGenreName);
   if (card.wordCount) meta.push(`${formatNumber(card.wordCount)} kata`);
   if (!card.wordCount && card.chunkCount) meta.push(`± ${estimateWork(card.chunkCount).timeLabel}`);
@@ -130,7 +129,7 @@ export function ProgressBar({ value, max, label }: { value: number; max: number;
         <strong>{label ?? `${value} dari ${max}`}</strong>
         <span>{pct}%</span>
       </div>
-      <div className="progress-track" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={max}>
+      <div className="progress-track" role="progressbar" aria-label={label ?? "Progres"} aria-valuenow={value} aria-valuemin={0} aria-valuemax={max}>
         <div className={`progress-fill${pct >= 100 ? " done" : ""}`} style={{ width: `${pct}%` }} />
       </div>
     </div>

@@ -88,7 +88,7 @@ export function CatalogueList({ items }: { items: WorkCard[] }) {
         {items.map((card) => {
           const displayTitle = card.officialTitle || card.title;
           const meta: string[] = [card.author];
-          if (card.issuedYear) meta.push(String(card.issuedYear));
+          if (card.yearLabel) meta.push(card.yearLabel);
           if (card.primaryGenreName) meta.push(card.primaryGenreName);
           if (card.wordCount) meta.push(`${formatNumber(card.wordCount)} kata`);
           if (!card.wordCount && card.chunkCount) meta.push(`± ${estimateWork(card.chunkCount).timeLabel}`);
@@ -116,12 +116,12 @@ export function CatalogueList({ items }: { items: WorkCard[] }) {
                 ) : card.status === "qa" ? (
                   <span className="credit pending">
                     {card.worker
-                      ? `Sudah diterjemahkan oleh ${card.worker} — menunggu pemeriksaan kualitas (QA) & penerbitan.`
-                      : "Menunggu pemeriksaan kualitas (QA) & penerbitan."}
+                      ? `Sudah diterjemahkan oleh ${card.worker}, menunggu pemeriksaan kualitas.`
+                      : "Menunggu pemeriksaan kualitas."}
                   </span>
-                ) : (
-                  <span className="credit pending">Terjemahan disupport oleh: belum ada — support penerjemahan buku ini</span>
-                )}
+                ) : card.status === "available" ? (
+                  <span className="credit pending">Belum diterjemahkan. Namamu bisa tercantum di sini.</span>
+                ) : null}
                 {(card.status === "claimed" || card.status === "in_progress" || card.status === "qa") ? (
                   <div className="book-meta-line">
                     {card.status === "qa" ? (
@@ -190,7 +190,7 @@ export function CatalogueList({ items }: { items: WorkCard[] }) {
               <strong>{picked.length} buku dipilih</strong>
               {totalWords > 0 ? ` · ± ${formatNumber(totalWords)} kata` : ""}
               {totalTokens > 0 ? ` · estimasi ± ${formatNumber(totalTokens)} token` : ""}
-              {picked.length >= 20 ? " (batas maks 20 buku)" : ""}
+              {picked.length >= 20 ? " (batas 20 buku tercapai)" : ""}
             </div>
             <div className="sticky-pick-actions">
               <button type="button" className="btn btn-secondary btn-small" onClick={clear}>

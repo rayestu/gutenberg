@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CopyButton } from "./CopyButton";
-import { CO_SUPPORTER_LABEL } from "@/lib/config-labels";
 
 export interface PickItem {
   id: number;
@@ -163,12 +162,13 @@ export function ClaimWizard({
   const canClaim = step1Done && step2Done && nameOk && licence && !submitting;
 
   const estChunks = useMemo(() => {
-    if (mode === "pack100") return null;
-    return selected.reduce((n, s) => n + (s.chunkCount || 1), 0);
+    // Unknown until a book is prepared at claim time: say nothing rather than guess.
+    if (mode === "pack100" || selected.some((s) => !s.chunkCount)) return null;
+    return selected.reduce((n, s) => n + (s.chunkCount ?? 0), 0);
   }, [selected, mode]);
   const estTokens = useMemo(() => {
-    if (mode === "pack100") return null;
-    return selected.reduce((n, s) => n + (s.tokenEstimate || (s.chunkCount || 1) * 4500), 0);
+    if (mode === "pack100" || selected.some((s) => !s.chunkCount)) return null;
+    return selected.reduce((n, s) => n + (s.tokenEstimate || (s.chunkCount ?? 0) * 4500), 0);
   }, [selected, mode]);
 
   async function claim() {
@@ -215,8 +215,8 @@ export function ClaimWizard({
       <div>
         <div className="wizard-steps" aria-label="Langkah klaim">
           <div className={`ws ${step1Done && step2Done && step3Done ? "done" : !result ? "current" : "done"}`}>1. Pilih buku</div>
-          <div className={`ws ${!step1Done || result ? "" : step3Done ? "done" : "current"}`}>2. Kamu pakai apa?</div>
-          <div className={`ws ${result ? "done" : step1Done ? "current" : ""}`}>3. Klaim &amp; salin prompt</div>
+          <div className={`ws ${!step1Done || result ? "" : step3Done ? "done" : "current"}`}>2. Pakai asisten apa?</div>
+          <div className={`ws ${result ? "done" : step1Done ? "current" : ""}`}>3. Klaim &amp; salin instruksi</div>
         </div>
 
         {result ? (
@@ -233,18 +233,17 @@ export function ClaimWizard({
               Buku dalam klaim ({result.books.length}): {result.books.map((b) => b.title).slice(0, 4).join("; ")}
               {result.books.length > 4 ? `; dan ${result.books.length - 4} buku lain` : ""}.
             </p>
-            <h3 style={{ marginBottom: 4 }}>Salin prompt ini ke {result.mode === "pack100" ? "asisten AI-mu" : route === "mcp" ? "Claude" : "agen CLI-mu"}</h3>
+            <h3 style={{ marginBottom: 4 }}>Tempel instruksi ini ke {result.mode === "pack100" ? "asisten AI-mu" : route === "mcp" ? "Claude" : "asisten terminalmu"}</h3>
             <div className="code-block" id="claim-prompt-text">
               {result.prompt}
             </div>
-            <CopyButton text={result.prompt} label="Salin prompt" className="btn" />
+            <CopyButton text={result.prompt} label="Salin instruksi" className="btn" />
             <h3 style={{ marginTop: 14, marginBottom: 4 }}>Langkah {route === "mcp" ? "menyiapkan konektor MCP" : "menyiapkan paket GitHub"}</h3>
             {route === "mcp" ? (
               <>
                 <ol className="rule-list">
                   <li>
-                    Di Claude, buka <strong>Settings → Connectors → Add custom connector</strong> (tersedia di semua paket;
-                    disarankan Pro untuk novel penuh).
+                    Di Claude, buka <strong>Settings → Connectors → Add custom connector</strong>.
                   </li>
                   <li>
                     Tempel alamat sambungan berikut:
@@ -257,18 +256,17 @@ export function ClaimWizard({
                     ) : null}
                   </li>
                   <li>
-                    Buka percakapan baru di Claude, tempel instruksi di atas, lalu biarkan Claude mengambil dan mengirim setiap
-                    bagian buku (<em>chunk</em>) sampai selesai.
+                    Buka percakapan baru di Claude, tempel instruksi di atas, lalu biarkan Claude mengerjakan setiap bagian sampai
+                    selesai.
                   </li>
                   <li>
-                    Jangan pernah memberikan kata sandi Claude atau kunci akses (API key) ke situs ini — semuanya berjalan di
-                    dalam akun Claude-mu sendiri.
+                    Situs ini tidak pernah meminta kata sandi Claude atau API key. Kalau ada yang memintanya, jangan berikan.
                   </li>
                 </ol>
                 <div className="flow-strip" aria-label="Alur pengerjaan">
                   <span className="flow-pill">Klaim di web</span>
                   <span className="flow-arrow">→</span>
-                  <span className="flow-pill">Tempel prompt</span>
+                  <span className="flow-pill">Tempel instruksi</span>
                   <span className="flow-arrow">→</span>
                   <span className="flow-pill">Ambil bagian</span>
                   <span className="flow-arrow">→</span>
@@ -292,27 +290,26 @@ export function ClaimWizard({
                     asisten memakai <code>pack/klaim.ts</code> untuk mengambil bagian buku dan menulis file terjemahan.
                   </li>
                   <li>
-                    Kirim perubahan lewat <em>pull request</em>. Sistem memeriksa setiap bagian otomatis (CI), lalu setelah
-                    disetujui hasilnya masuk ke antrean terbit yang sama.
+                    Tiap bagian dikirim langsung ke server dengan perintah <code>submit</code>. Kalau lebih suka <em>pull
+                    request</em>, kode klaimmu tidak ikut terpublikasi.
                   </li>
                 </ol>
                 <div className="flow-strip" aria-label="Alur pengerjaan">
                   <span className="flow-pill">Klaim di web</span>
                   <span className="flow-arrow">→</span>
-                  <span className="flow-pill">Clone repo</span>
+                  <span className="flow-pill">Salin repo</span>
                   <span className="flow-arrow">→</span>
-                  <span className="flow-pill">Tempel prompt</span>
+                  <span className="flow-pill">Tempel instruksi</span>
                   <span className="flow-arrow">→</span>
                   <span className="flow-pill">Asisten menerjemahkan</span>
                   <span className="flow-arrow">→</span>
-                  <span className="flow-pill">Pull request &amp; cek CI</span>
+                  <span className="flow-pill">Kirim &amp; ulangi</span>
                 </div>
               </>
             )}
             <p className="small" style={{ marginBottom: 0 }}>
-              Batas waktu klaim mulai berjalan sekarang: bagian pertama harus masuk dalam <strong>2 jam</strong>, tiap bagian
-              yang diterima menambah waktu <strong>12 jam</strong>, dengan batas maksimal <strong>7 hari</strong>. Progres
-              bisa dicek kapan saja lewat Claude dengan kode klaim di atas.{" "}
+              Waktu mulai berjalan sekarang: bagian pertama harus masuk dalam <strong>2 jam</strong>, lalu tiap bagian memberi
+              waktu <strong>12 jam</strong> lagi, paling lama <strong>7 hari</strong> sejak klaim.{" "}
               <Link href="/faq#klaim">Baca aturan lengkap</Link>.
             </p>
             <div className="copy-row" style={{ marginTop: 10 }}>
@@ -337,10 +334,9 @@ export function ClaimWizard({
           <>
             {/* STEP 1 */}
             <section className="wizard-step">
-              <h2>Langkah 1 — Pilih buku</h2>
+              <h2>Langkah 1: Pilih buku</h2>
               <p className="hint">
-                Cari judul (Indonesia atau asli) atau penulis, lalu pilih. Buku yang sedang dikerjakan atau sudah terbit tetap
-                terlihat tetapi tidak bisa dipilih.
+                Cari judul atau penulis, lalu pilih. Buku yang sedang dikerjakan atau sudah terbit tidak bisa dipilih.
               </p>
               <div className="choice-grid choice-grid-3" style={{ marginBottom: 12 }}>
                 {(["single", "multi", "pack100"] as Mode[]).map((m) => (
@@ -361,10 +357,9 @@ export function ClaimWizard({
               {mode === "pack100" ? (
                 <div className="callout" style={{ marginTop: 0 }}>
                   <h3>Paket 100 buku</h3>
-                  Sistem akan otomatis memilihkan hingga 100 buku paling populer yang bebas hak cipta di Indonesia dan belum
-                  diambil siapa pun — dijamin tidak ada buku yang terbagi ke dua penyokong. Kuota: 1 paket per 24 jam. Namamu
-                  tercantum di kredit semua buku yang selesai. Pastikan asisten AI-mu sanggup mengerjakan banyak buku; bagian
-                  pertama tetap harus masuk dalam 2 jam.
+                  Kami pilihkan hingga 100 buku terpopuler yang belum diambil siapa pun. Kuotanya 1 paket per 24 jam. Bagian
+                  pertama harus masuk dalam 2 jam. Setelah itu, selama kamu terus mengirim, semua buku dalam paket tetap jadi
+                  milikmu sampai 7 hari sejak klaim; yang belum selesai dibuka lagi untuk orang lain.
                 </div>
               ) : (
                 <>
@@ -375,7 +370,7 @@ export function ClaimWizard({
                       type="search"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      placeholder="mis. Sherlock, Kertas Dinding Kuning, Austen, sains…"
+                      placeholder="mis. Sherlock atau Austen"
                       autoComplete="off"
                     />
                   </label>
@@ -418,15 +413,13 @@ export function ClaimWizard({
                             </div>
                             <div className="p-sub">
                               {it.author}
-                              {it.genre ? ` · ${it.genre}` : ""} · {it.statusLabel}
+                              {it.genre ? ` · ${it.genre}` : ""}
+                              {it.selectable || !it.reason ? ` · ${it.statusLabel}` : ""}
                               {it.selectable && it.chunkCount
-                                ? ` · ${it.chunkCount} bagian (chunk), ± ${formatNum(it.tokenEstimate ?? it.chunkCount * 4500)} token`
+                                ? ` · ${it.chunkCount} bagian, ± ${formatNum(it.tokenEstimate ?? it.chunkCount * 4500)} token`
                                 : ""}
                             </div>
                             {!it.selectable && it.reason ? <div className="p-sub">{it.reason}</div> : null}
-                            {it.selectable && it.status === "available" ? (
-                              <div className="p-sub">Terjemahan disupport oleh: belum ada — support penerjemahan buku ini</div>
-                            ) : null}
                           </div>
                           <button
                             type="button"
@@ -448,8 +441,8 @@ export function ClaimWizard({
                   </div>
                   <p className="small muted" style={{ margin: "4px 0 0" }}>
                     {query.trim()
-                      ? `${formatNum(total)} karya cocok dengan pencarian.`
-                      : `Menampilkan ${formatNum(total)} karya terpopuler yang lolos filter hak cipta. Ketik untuk mencari di seluruh katalog.`}
+                      ? `${formatNum(total)} buku cocok.`
+                      : `Ini buku terpopuler. Ketik untuk mencari di ${formatNum(total)} buku.`}
                   </p>
                 </>
               )}
@@ -457,10 +450,9 @@ export function ClaimWizard({
 
             {/* STEP 2 */}
             <section className={`wizard-step${step1Done ? "" : " locked"}`} aria-disabled={!step1Done}>
-              <h2>Langkah 2 — Kamu pakai apa?</h2>
+              <h2>Langkah 2: Pakai asisten apa?</h2>
               <p className="hint">
-                Kami hanya menampilkan panduan untuk cara yang kamu pilih. Tidak perlu memilih model AI — nama model tercatat
-                otomatis dari aplikasi yang kamu pakai, lalu ditampilkan di halaman buku.
+                Panduannya menyesuaikan pilihanmu. Nama model AI dilaporkan oleh asistenmu dan ditampilkan di halaman buku.
               </p>
               {!step1Done ? (
                 <p className="small muted">Pilih buku dulu di langkah 1{mode === "multi" ? " (minimal 2 buku)" : ""}.</p>
@@ -470,16 +462,15 @@ export function ClaimWizard({
                     <input type="radio" name="route" checked={route === "mcp"} onChange={() => setRoute("mcp")} />
                     <span className="cname">Claude (paling mudah)</span>
                     <span className="cdesc">
-                      Cukup tambahkan sambungan resmi (<em>konektor MCP</em>) sekali di pengaturan Claude, lalu tempel
-                      instruksi. Berjalan di akun Claude-mu sendiri, termasuk paket Free. Disarankan.
+                      Tambahkan konektor sekali di pengaturan Claude, lalu tempel instruksi. Berjalan di akun Claude-mu sendiri.
                     </span>
                   </label>
                   <label className={`choice${route === "github" ? " selected" : ""}`}>
                     <input type="radio" name="route" checked={route === "github"} onChange={() => setRoute("github")} />
                     <span className="cname">Claude Code / Codex / Gemini CLI</span>
                     <span className="cdesc">
-                      Untuk pengguna teknis/developer: pakai paket instruksi GitHub, biarkan asisten AI terminal menulis file
-                      terjemahan per bagian, lalu kirim lewat <em>pull request</em>.
+                      Untuk yang terbiasa dengan terminal. Asistenmu mengambil, menerjemahkan, memeriksa, dan mengirim tiap
+                      bagian dari repositori GitHub kami.
                     </span>
                   </label>
                 </div>
@@ -488,9 +479,9 @@ export function ClaimWizard({
 
             {/* STEP 3 */}
             <section className={`wizard-step${step1Done ? "" : " locked"}`} aria-disabled={!step1Done}>
-              <h2>Langkah 3 — Klaim &amp; salin prompt</h2>
+              <h2>Langkah 3: Klaim &amp; salin instruksi</h2>
               <p className="hint">
-                Tidak perlu akun. Nama yang kamu tulis di sini akan menjadi kredit: &ldquo;Terjemahan disupport oleh [nama]&rdquo;.
+                Tidak perlu akun. Nama yang kamu tulis di sini akan tampil di kredit buku.
               </p>
               {!step1Done ? (
                 <p className="small muted">Selesaikan langkah 1 dulu.</p>
@@ -516,7 +507,7 @@ export function ClaimWizard({
                     </div>
                   ) : null}
                   <label className="field" htmlFor="supporter-name">
-                    <span className="flabel">Nama penyokong (tampil di kredit)</span>
+                    <span className="flabel">Namamu di kredit</span>
                     <input
                       id="supporter-name"
                       type="text"
@@ -528,11 +519,10 @@ export function ClaimWizard({
                     />
                   </label>
                   <div className="credit-preview" style={{ margin: "10px 0" }}>
-                    <div className="cp-kicker">Begini namamu tampil di halaman depan</div>
+                    <div className="cp-kicker">Begini namamu tampil di dalam buku</div>
                     <div className="cp-line">
-                      &ldquo;Terjemahan disupport oleh {supporterName.trim() || "namamu"}.&rdquo;
+                      &ldquo;Terjemahan disupport oleh {supporterName.trim() || "[namamu]"}&rdquo;
                     </div>
-                    <p className="cp-sub">Model penerjemah tercatat otomatis saat bagian buku dikirim</p>
                   </div>
                   <label className="check">
                     <input type="checkbox" checked={licence} onChange={(e) => setLicence(e.target.checked)} />
@@ -541,19 +531,19 @@ export function ClaimWizard({
                       <a href="https://creativecommons.org/licenses/by/4.0/deed.id" target="_blank" rel="noopener noreferrer">
                         lisensi CC BY 4.0
                       </a>{" "}
-                      (nama saya dicantumkan) dan saya akan mencatat model AI yang benar-benar dipakai.
+                      dengan nama saya tercantum, dan model AI yang dipakai dicatat apa adanya.
                     </span>
                   </label>
                   <div className="small muted" style={{ margin: "8px 0" }}>
                     {mode === "pack100"
                       ? "Paket: hingga 100 buku terpopuler yang belum diambil."
-                      : `${selected.length} buku dipilih${estChunks ? ` · ± ${formatNum(estChunks)} bagian (chunk)` : ""}${estTokens ? ` · ± ${formatNum(estTokens)} token` : ""}.`}
+                      : `${selected.length} buku dipilih${estChunks ? ` · ± ${formatNum(estChunks)} bagian` : ""}${estTokens ? ` · ± ${formatNum(estTokens)} token` : ""}${estChunks ? "" : " · panjangnya dihitung saat diklaim"}.`}
                     {selected.length > 0 ? ` (${selected.map(displayTitle).slice(0, 3).join(", ")}${selected.length > 3 ? ", …" : ""})` : ""}
                   </div>
                   <button type="button" className="btn btn-big" disabled={!canClaim} onClick={claim}>
-                    {submitting ? "Mengklaim…" : "Klaim buku & buat prompt"}
+                    {submitting ? "Mengklaim…" : "Klaim buku"}
                   </button>
-                  {!nameOk ? <span className="small muted" style={{ marginLeft: 10 }}>Tulis nama penyokong dulu.</span> : null}
+                  {!nameOk || !licence ? <span className="small muted" style={{ marginLeft: 10 }}>{!nameOk ? "Tulis namamu dulu." : "Setujui lisensi dulu."}</span> : null}
                 </>
               )}
             </section>
@@ -563,7 +553,7 @@ export function ClaimWizard({
         <section className="callout" style={{ marginTop: 16 }}>
           <h2 style={{ fontFamily: "var(--serif)", fontSize: "1.15rem", marginBottom: 4 }}>Aturan klaim buku</h2>
           <p className="small muted" style={{ marginBottom: 6 }}>
-            Klaim sengaja dibuat ringkas agar buku tidak tertahan lama jika seseorang berhenti di tengah jalan.
+            Batas waktu menjaga agar buku tidak tertahan kalau seseorang berhenti di tengah jalan.
           </p>
           <div className="rule-cards">
             <div className="rule-card">
@@ -572,34 +562,34 @@ export function ClaimWizard({
               <p>Jika dalam 2 jam belum ada bagian terkirim, klaim otomatis dibatalkan dan buku bebas kembali.</p>
             </div>
             <div className="rule-card">
-              <div className="rc-num">+12 jam</div>
-              <div className="rc-title">Tiap bagian terkirim</div>
-              <p>Setiap bagian yang diterima menambah waktu 12 jam — cukup melewati batas 5 jam Claude dan tidur malam.</p>
+              <div className="rc-num">12 jam</div>
+              <div className="rc-title">Sejak bagian terakhir</div>
+              <p>Waktu dihitung ulang 12 jam sejak bagian terakhir diterima. Cukup untuk menunggu kuota Claude pulih atau tidur semalam.</p>
             </div>
             <div className="rule-card">
               <div className="rc-num">7 hari</div>
               <div className="rc-title">Batas maksimal per buku</div>
-              <p>Lewat 7 hari, buku kembali tersedia dan penyokong berikutnya melanjutkan dari bagian terakhir.</p>
+              <p>Lewat 7 hari, buku kembali tersedia dan kontributor berikutnya melanjutkan dari bagian terakhir.</p>
             </div>
           </div>
-          <h3 style={{ marginTop: 12, marginBottom: 4 }}>Skenario kalau dua orang mengincar buku yang sama</h3>
+          <h3 style={{ marginTop: 12, marginBottom: 4 }}>Kalau terjadi sesuatu</h3>
           <table className="scenario-table">
             <tbody>
               <tr>
                 <th>Dua orang klik buku yang sama bersamaan</th>
-                <td>Yang tercatat duluan di server yang dapat; yang lain melihat siapa yang sedang mengerjakan dan ditawari buku lain.</td>
+                <td>Yang tercatat lebih dulu di server yang dapat. Yang lain melihat siapa yang mengerjakan dan bisa memilih buku lain.</td>
               </tr>
               <tr>
                 <th>Batas kuota Claude habis di tengah novel</th>
-                <td>Bagian terakhir sudah memperpanjang waktu 12 jam — lanjutkan besok dari bagian berikutnya tanpa mengulang.</td>
+                <td>Kamu punya 12 jam sejak bagian terakhir. Lanjutkan setelah kuota pulih, tanpa mengulang.</td>
               </tr>
               <tr>
                 <th>Berhenti di tengah (mis. 60%) &amp; waktu habis</th>
-                <td>Progres tersimpan aman; penyokong berikutnya melanjutkan dari 60%, dan namamu tetap tercantum bila menyelesaikan {CO_SUPPORTER_LABEL}.</td>
+                <td>Bagianmu tetap tersimpan, kontributor berikutnya melanjutkan dari 60%, dan namamu tetap tercantum di buku.</td>
               </tr>
               <tr>
                 <th>Dua paket 100 diklaim bersamaan</th>
-                <td>Masing-masing mendapat daftar 100 buku yang sepenuhnya berbeda tanpa judul tumpang tindih.</td>
+                <td>Masing-masing mendapat buku yang berbeda.</td>
               </tr>
             </tbody>
           </table>
@@ -611,30 +601,29 @@ export function ClaimWizard({
           <h2 style={{ borderColor: "#d9cba4" }}>Ringkasan aturan</h2>
           <ul className="rule-list" style={{ marginTop: 8 }}>
             <li>
-              <strong>2 jam</strong> untuk bagian (<em>chunk</em>) pertama.
+              <strong>2 jam</strong> untuk bagian pertama.
             </li>
             <li>
-              <strong>+12 jam</strong> per bagian yang diterima.
+              <strong>12 jam</strong> lagi setiap bagian diterima.
             </li>
             <li>
               <strong>7 hari</strong> batas maksimal per buku.
             </li>
           </ul>
           <p className="small" style={{ marginBottom: 6 }}>
-            <strong>Kalau waktu habis, progres tidak hilang</strong> — penyokong berikutnya melanjutkan dari bagian terakhir.
+            <strong>Kalau waktu habis, bagian yang sudah diterima tidak hilang.</strong>
           </p>
           <p className="small mb0">
-            Kontributor dengan {CO_SUPPORTER_LABEL} tetap dicantumkan sebagai pendukung bersama (<em>co-supporter</em>).
-            Kredit tampil setelah buku lulus pemeriksaan kualitas dan resmi terbit.
+            Semua orang yang bagiannya dipakai dicantumkan namanya saat buku terbit.
           </p>
         </div>
         <div className="side-box">
           <h2>Yang tidak kami minta</h2>
           <ul className="rule-list" style={{ marginTop: 8 }}>
-            <li>Tidak perlu membuat akun atau kata sandi.</li>
-            <li>Tidak meminta kata sandi Claude atau kunci akses (API key).</li>
-            <li>Tidak ada pilihan model AI dan tidak ada biaya apa pun.</li>
-            <li>Tidak menerima unggahan EPUB/PDF jadi — server yang menyusun berkas dari terjemahan yang lolos pemeriksaan.</li>
+            <li>Akun atau kata sandi.</li>
+            <li>Kata sandi Claude atau API key.</li>
+            <li>Biaya apa pun.</li>
+            <li>Unggahan EPUB atau PDF. Server yang menyusun berkasnya.</li>
           </ul>
         </div>
       </aside>

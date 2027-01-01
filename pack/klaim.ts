@@ -12,15 +12,19 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { normalizeClaimCode, sha256Hex } from "../src/lib/hash";
 import { validateChunk } from "../src/lib/validate";
 
-const DEFAULT_SERVER = process.env.PACK_SERVER_URL || process.env.APP_URL || "https://gutenberg.contoh.id";
+const DEFAULT_SERVER = process.env.PACK_SERVER_URL || process.env.APP_URL || "http://localhost:3000";
 const ROOT = resolve(import.meta.dir, "..");
 
 type ClientInfo = { model: string; provider: string; client: string; version?: string };
 
 interface SubmissionFile {
-  claim_code: string;
+  /** Hash of the claim code: says which claim this is without giving the code away. */
+  claim_ref?: string;
+  /** Only in files made by older versions. Must not be published. */
+  claim_code?: string;
   chunk_id: string;
   work: { id: number; slug: string; title: string; author: string };
   client_info: ClientInfo;
@@ -83,6 +87,11 @@ function readJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, "utf8")) as T;
 }
 
+/** Claim codes stay in this git-ignored file so pull requests never expose them. */
+function codeFile(dir: string): string {
+  return join(dir, ".klaim");
+}
+
 function validateFile(file: string): { ok: boolean; submission: SubmissionFile; source: SourceFile } {
   const abs = resolve(file);
   const submission = readJson<SubmissionFile>(abs);
@@ -93,6 +102,14 @@ function validateFile(file: string): { ok: boolean; submission: SubmissionFile; 
   const source = readJson<SourceFile>(sourcePath);
   if (submission.chunk_id !== source.chunk_id) {
     throw new Error(`chunk_id tidak cocok: file ${submission.chunk_id}, sumber ${source.chunk_id}.`);
+  }
+  if (submission.claim_code) {
+    const msg = "File ini memuat claim_code (rahasia). Hapus claim_code sebelum membuka pull request.";
+    if (flag("pr")) throw new Error(msg);
+    console.log(`  peringatan: ${msg}`);
+  }
+  if (flag("pr") && !/^[0-9a-f]{64}$/.test(submission.claim_ref ?? "")) {
+    throw new Error("claim_ref tidak ada atau tidak valid. Jalankan `next` dengan versi paket terbaru.");
   }
   const result = validateChunk({
     source: source.source_paragraphs.map((p) => ({ id: p.id, text: p.text, ...(p.heading ? { heading: true } : {}) })),
@@ -133,9 +150,10 @@ async function cmdNext() {
     source_paragraphs: data.paragraphs.map((p: any) => ({ id: p.id, text: p.text, ...(p.heading ? { heading: true } : {}) })),
     instructions: data.instructions,
   };
+  writeFileSync(codeFile(paths.dir), normalizeClaimCode(code) + "\n", { mode: 0o600 });
   writeFileSync(paths.source, JSON.stringify(source, null, 2) + "\n");
   const template: SubmissionFile = {
-    claim_code: code,
+    claim_ref: sha256Hex(normalizeClaimCode(code)),
     chunk_id: data.chunk_id,
     work,
     client_info: {
@@ -167,7 +185,7 @@ async function cmdNext() {
     console.log("Glosarium wajib (pakai persis): " + source.glossary.map((g) => `${g.term} → ${g.rendering}`).join("; "));
   }
   console.log("");
-  console.log("Aturan: chunk pertama dalam 2 jam sejak klaim; tiap chunk diterima memperpanjang lease 12 jam; batas keras 7 hari. Jangan pernah mengubah .source.json.");
+  console.log("Aturan: chunk pertama dalam 2 jam sejak klaim; tiap chunk yang diterima memperpanjang batas waktu 12 jam; batas keras 7 hari. Jangan pernah mengubah .source.json.");
 }
 
 async function cmdValidate() {
@@ -187,8 +205,9 @@ async function cmdSubmit() {
     process.exitCode = 1;
     return;
   }
-  const code = arg("code", submission.claim_code);
-  if (!code) throw new Error("Kode klaim kosong. Isi claim_code di file atau pakai --code.");
+  const saved = codeFile(dirname(resolve(file)));
+  const code = arg("code") || submission.claim_code || (existsSync(saved) ? readFileSync(saved, "utf8").trim() : "");
+  if (!code) throw new Error("Kode klaim tidak ditemukan. Pakai --code GB-XXXX-XXXX-XXXX.");
   const res = await callTool(server, "submit_chunk", {
     claim_code: code,
     chunk_id: submission.chunk_id,
@@ -197,7 +216,7 @@ async function cmdSubmit() {
   });
   const data = res.payload;
   if (data.ok) {
-    console.log(`DITERIMA ${data.chunk_id} (duplikat=${Boolean(data.duplicate)}, progres ${data.progress?.accepted ?? "?"}/${data.progress?.total ?? "?"}).`);
+    console.log(`DITERIMA ${data.chunk_id} (duplikat=${Boolean(data.duplicate)}, progres ${data.progress?.done ?? "?"}/${data.progress?.total ?? "?"}).`);
     if (data.qa) console.log(`QA buku: ${data.qa.status} (${data.qa.model})`);
     console.log(data.next_step ?? "Panggil get_next_chunk untuk chunk berikutnya.");
   } else {
@@ -229,7 +248,7 @@ async function main() {
   if (cmd === "validate") return cmdValidate();
   if (cmd === "submit") return cmdSubmit();
   if (cmd === "progress") return cmdProgress();
-  console.log(`Paket GitHub 80 Ribu Buku Klasik Gratis
+  console.log(`Paket GitHub Buku Klasik Gratis
 
   bun pack/klaim.ts next --code <KODE> [--server URL]     ambil chunk berikutnya & buat file terjemahan
   bun pack/klaim.ts validate <file.json>                   validasi lokal dengan validator yang sama

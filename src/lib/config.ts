@@ -18,8 +18,6 @@ export const RIGHTS_RULE_LABEL = "masa berlaku hak cipta habis setelah penulis w
 export const LEASE_FIRST_CHUNK_MS = 2 * 60 * 60 * 1000; // 2 hours to first chunk
 export const LEASE_EXTENSION_MS = 12 * 60 * 60 * 1000; // +12 hours per accepted chunk
 export const LEASE_HARD_CAP_MS = 7 * 24 * 60 * 60 * 1000; // 7-day hard cap per book
-export const CO_SUPPORTER_THRESHOLD = Number(process.env.CO_SUPPORTER_THRESHOLD || 0.2);
-export const CO_SUPPORTER_LABEL = `≥ ${Math.round(CO_SUPPORTER_THRESHOLD * 100)}% bagian`;
 
 // --- Prompt & style ---------------------------------------------------------
 // Prompt version identifier recorded on every submission.
@@ -60,9 +58,22 @@ export function appUrl(): string {
   return (process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "");
 }
 
-// --- Admin login (single shared admin for now) -----------------------------
+// --- Admin login (one admin account; contributors have no accounts) ---------
 export const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "admin";
 export const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin";
+export const ADMIN_PASSWORD_MIN_LENGTH = 12;
+
+/** Outside local development the admin login stays shut until a real password is set. */
+export function adminCredentialsAreSafe(): boolean {
+  let local = false;
+  try {
+    local = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(appUrl()).hostname);
+  } catch {
+    local = false;
+  }
+  if (local && process.env.NODE_ENV !== "production") return true;
+  return ADMIN_PASSWORD.length >= ADMIN_PASSWORD_MIN_LENGTH && ADMIN_PASSWORD.toLowerCase() !== ADMIN_USERNAME.toLowerCase();
+}
 
 export function isSecureAppUrl(): boolean {
   return (process.env.APP_URL || "").startsWith("https://");

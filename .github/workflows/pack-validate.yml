@@ -10,6 +10,9 @@ on:
       - "submissions/**"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -32,7 +35,7 @@ jobs:
             esac
             found=1
             echo "→ $f"
-            bun pack/klaim.ts validate "$f"
+            bun pack/klaim.ts validate "$f" --pr
           done
           if [ "$found" -eq 0 ]; then
             echo "Tidak ada file terjemahan di submissions/."

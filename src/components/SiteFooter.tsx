@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GITHUB_REPO_URL, LICENCE_URL } from "@/lib/config";
 
 export function SiteFooter() {
   return (
@@ -8,20 +9,21 @@ export function SiteFooter() {
           <div>
             <h3>Buku Klasik Gratis</h3>
             <p>
-              Buku klasik domain publik dari Project Gutenberg, diterjemahkan ke Bahasa Indonesia oleh kontributor dan
-              asisten AI mereka. Tanpa bayaran, tanpa iklan, tanpa jual beli data.
+              Buku klasik domain publik dari Project Gutenberg dalam Bahasa Indonesia, diterjemahkan kontributor bersama
+              asisten AI mereka. Gratis, tanpa iklan.
             </p>
             <p className="small">
-              Semua terjemahan bersifat otomatis oleh AI (bukan terjemahan manusia) dan dilabeli jujur. Teks sumber bebas
-              hak cipta (domain publik) di Indonesia — berlaku setelah penulis wafat + 70 tahun. Header, footer, dan merek
-              Project Gutenberg dihapus dari setiap edisi.
+              Proyek sumber terbuka: <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">kode di GitHub</a> berlisensi
+              MIT, terjemahan berlisensi{" "}
+              <a href={LICENCE_URL} target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. Proyek ini tidak berafiliasi dengan
+              Project Gutenberg.
             </p>
           </div>
           <div>
             <h3>Jelajahi</h3>
             <ul>
               <li><Link href="/katalog">Katalog lengkap</Link></li>
-              <li><Link href="/katalog?sort=terbaru">Baru terbit</Link></li>
+              <li><Link href="/katalog?status=terbit&sort=terbaru">Baru terbit</Link></li>
               <li><Link href="/patungan">Patungan terjemahkan</Link></li>
               <li><Link href="/faq">Tanya jawab</Link></li>
             </ul>
@@ -29,10 +31,10 @@ export function SiteFooter() {
           <div>
             <h3>Untuk kontributor</h3>
             <ul>
-              <li><Link href="/patungan">Cara kerja &amp; aturan klaim</Link></li>
               <li><Link href="/faq#klaim">Aturan klaim buku</Link></li>
               <li><Link href="/faq#lisensi">Lisensi terjemahan</Link></li>
-              <li><Link href="/admin">Masuk admin</Link></li>
+              <li><a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">Kode sumber (GitHub)</a></li>
+              <li><a href={`${GITHUB_REPO_URL}/issues`} target="_blank" rel="noopener noreferrer">Laporkan kesalahan</a></li>
             </ul>
           </div>
         </div>

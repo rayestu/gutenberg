@@ -52,14 +52,14 @@ export function claimPrompt(opts: {
     return [
       `Terjemahkan buku ${list} ke Bahasa Indonesia untuk ${APP_NAME} mengikuti AGENTS.md di repo ini.`,
       `Kode klaim: ${claimCode}`,
-      `Nama pendukung: ${supporterName}`,
-      "Ambil chunk lewat `bun pack/klaim.ts next --code " + claimCode + "`, terjemahkan, validasi, lalu kirim atau buka pull request berisi file chunk.",
+      `Nama di kredit: ${supporterName}`,
+      "Ambil chunk lewat `bun pack/klaim.ts next --code " + claimCode + "`, terjemahkan, validasi, lalu kirim dengan `submit`. Ulangi sampai selesai.",
     ].join("\n");
   }
   return [
     `Terjemahkan buku ${list} ke Bahasa Indonesia untuk ${APP_NAME} memakai MCP server di bawah ini.`,
     `Kode klaim: ${claimCode}`,
-    `Nama pendukung: ${supporterName}`,
+    `Nama di kredit: ${supporterName}`,
     "Mulai dengan memanggil get_next_chunk, terjemahkan tiap paragraf sesuai instruksi server, lalu submit_chunk. Ulangi sampai selesai.",
   ].join("\n");
 }

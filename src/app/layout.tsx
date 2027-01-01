@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     template: `%s — ${APP_NAME}`,
   },
   description:
-    "Buku klasik domain publik Project Gutenberg dalam terjemahan Bahasa Indonesia. Gratis diunduh sebagai EPUB dan PDF, diterjemahkan bersama oleh kontributor dan asisten AI.",
+    "Buku klasik domain publik dalam Bahasa Indonesia, gratis sebagai EPUB dan PDF. Diterjemahkan kontributor bersama asisten AI mereka.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

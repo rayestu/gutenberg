@@ -26,24 +26,22 @@ export default async function HomePage() {
     <>
       <section className="hero">
         <div className="container">
-          <h1>Puluhan ribu buku klasik dunia, gratis, dalam Bahasa Indonesia.</h1>
+          <h1>Buku klasik dunia, gratis, dalam Bahasa Indonesia.</h1>
           <p className="lead">
-            Karya-karya klasik bebas hak cipta (domain publik) dari Project Gutenberg — novel, sains, filsafat, sejarah,
-            dongeng — diterjemahkan ke Bahasa Indonesia oleh kontributor dan asisten AI mereka, lalu bisa diunduh dan dibaca
-            gratis siapa saja.
+            Novel, dongeng, filsafat, sejarah, dan sains dari Project Gutenberg yang sudah bebas hak cipta di Indonesia.
+            Kontributor menerjemahkannya bersama asisten AI mereka; siapa pun boleh mengunduh dan membacanya gratis.
+            {stats.published === 0 ? " Buku pertama sedang dikerjakan." : ""}
           </p>
           <form className="searchbar" action="/katalog" method="get" role="search">
             <label htmlFor="hero-q" className="skip">
               Cari judul atau penulis
             </label>
-            <input id="hero-q" name="q" type="search" placeholder="Cari judul atau penulis — mis. Sherlock, Austen, sains…" autoComplete="off" />
+            <input id="hero-q" name="q" type="search" placeholder="Cari judul atau penulis — mis. Sherlock atau Austen" autoComplete="off" />
             <button className="btn" type="submit">
               Cari buku
             </button>
           </form>
-          <p className="search-hint">
-            Judul asli maupun judul edisi Indonesia bisa dicari di katalog.
-          </p>
+          <p className="search-hint">Bisa dengan judul asli atau judul Indonesia.</p>
           <div className="hero-actions">
             <Link className="btn btn-big" href="/patungan">
               {CTA_LABEL}
@@ -65,11 +63,11 @@ export default async function HomePage() {
           <div className="stat-row">
             <div className="stat">
               <span className="num">{formatNumber(stats.eligible)}</span>
-              <span className="lbl">Total buku</span>
+              <span className="lbl">Buku yang boleh diterjemahkan</span>
             </div>
             <div className="stat">
               <span className="num">{formatNumber(stats.inProgress)}</span>
-              <span className="lbl">Sedang diproses</span>
+              <span className="lbl">Sedang diterjemahkan</span>
             </div>
             <div className="stat">
               <span className="num">{formatNumber(stats.published)}</span>
@@ -77,9 +75,9 @@ export default async function HomePage() {
             </div>
           </div>
           <p className="small muted" style={{ marginTop: -8 }}>
-            Teks sumber bebas hak cipta (domain publik) di Indonesia — berlaku setelah penulis wafat + 70 tahun (untuk{" "}
-            {stats.year}: penulis wafat paling lambat {stats.threshold}). Semua terjemahan dibuat otomatis oleh AI, dilabeli
-            jujur, dan melewati pemeriksaan kualitas otomatis (QA) sebelum terbit.
+            Kami hanya menghitung buku yang aman diterbitkan di Indonesia: semua penulis, penerjemah, dan ilustratornya sudah
+            wafat paling lambat {stats.threshold}. Semua terjemahan dibuat oleh AI dan diperiksa otomatis sebelum terbit.{" "}
+            <Link href="/faq#jumlah">Kenapa bukan 80 ribu?</Link>
           </p>
         </div>
 
@@ -104,7 +102,7 @@ export default async function HomePage() {
                     ) : w.worker ? (
                       <span className="shelf-meta">oleh {w.worker}</span>
                     ) : (
-                      <span className="shelf-credit pending">Support penerjemahan buku ini</span>
+                      <span className="shelf-credit pending">Belum diterjemahkan</span>
                     )}
                   </Link>
                 );
@@ -130,7 +128,7 @@ export default async function HomePage() {
             ) : (
               <div className="panel soft">
                 <p className="mb0">
-                  Belum ada buku yang terbit. Buku pertama sedang diterjemahkan — kamu bisa ikut jadi penyokong pertamanya.
+                  Belum ada buku yang terbit. Pilih satu buku dan jadilah kontributor pertama yang menyelesaikannya.
                 </p>
               </div>
             )}
@@ -168,7 +166,7 @@ export default async function HomePage() {
               <Link key={g.slug} href={`/katalog?genre=${g.slug}`} className="genre-tile" title={g.description}>
                 <span className="gname">{g.name}</span>
                 <span className="gcount">
-                  {formatNumber(g.count)} karya · {g.curated} pilihan
+                  {formatNumber(g.count)} buku{g.curated ? ` · ${g.curated} pilihan` : ""}
                 </span>
               </Link>
             ))}
@@ -182,43 +180,40 @@ export default async function HomePage() {
               <div className="stepnum">1</div>
               <h3>Pilih buku &amp; klaim</h3>
               <p>
-                Cari buku di katalog, pilih satu, beberapa, atau paket 100 buku, lalu klaim. Kamu tidak perlu akun — cukup
-                tulis nama penyokong yang akan tampil di kredit.
+                Pilih satu buku, beberapa buku, atau paket 100 buku. Kamu tidak perlu akun; cukup tulis nama yang ingin
+                ditampilkan di kredit.
               </p>
             </div>
             <div className="step-card">
               <div className="stepnum">2</div>
               <h3>Asisten AI-mu menerjemahkan</h3>
               <p>
-                Salin instruksi siap pakai (prompt) ke Claude lewat sambungan resmi (konektor MCP) — atau ke Claude Code /
-                Codex / Gemini CLI lewat paket GitHub. Karena buku terlalu panjang untuk sekali jalan, tiap buku dibagi
-                menjadi beberapa bagian kecil (<em>chunk</em>). AI-mu mengerjakannya bagian demi bagian langsung dari akunmu;
-                kamu tidak menyerahkan kata sandi atau kunci akses (API key) ke situs ini.
+                Salin instruksi yang kami siapkan ke Claude, atau ke Claude Code, Codex, dan Gemini CLI. Tiap buku dibagi
+                menjadi bagian-bagian kecil yang dikerjakan satu per satu dari akunmu sendiri. Situs ini tidak pernah
+                meminta kata sandi atau API key.
               </p>
             </div>
             <div className="step-card">
               <div className="stepnum">3</div>
               <h3>Diperiksa &amp; terbit dengan namamu</h3>
               <p>
-                Server memeriksa setiap bagian (<em>chunk</em>), menjalankan pemeriksaan kualitas otomatis (QA), lalu menyusun
-                berkas EPUB dan PDF. Namamu tercantum di halaman buku dan di dalam buku: &ldquo;Terjemahan disupport oleh
-                [nama]&rdquo;.
+                Server memeriksa setiap bagian, lalu pengelola menerbitkannya sebagai EPUB dan PDF. Di halaman buku dan di
+                dalam buku tertulis: &ldquo;Terjemahan disupport oleh [namamu]&rdquo;.
               </p>
             </div>
           </div>
           <div className="callout">
-            <h3>Aturan waktu klaim buku (singkat)</h3>
-            Supaya buku tidak tertahan tanpa dikerjakan, bagian (<em>chunk</em>) pertama harus masuk dalam{" "}
-            <strong>2 jam</strong> setelah klaim. Setiap bagian yang diterima memperpanjang batas waktu klaim (
-            <em>lease</em>) <strong>12 jam</strong>, dengan batas maksimal <strong>7 hari</strong> per buku. Kalau waktunya
-            habis, bagian yang sudah tersimpan tidak hilang — penyokong berikutnya melanjutkan dari bagian terakhir.
+            <h3>Batas waktu klaim</h3>
+            Bagian pertama harus masuk dalam <strong>2 jam</strong> setelah klaim. Setiap bagian yang diterima memberi waktu{" "}
+            <strong>12 jam</strong> lagi, paling lama <strong>7 hari</strong> sejak klaim. Kalau waktunya habis, bagian yang
+            sudah diterima tetap tersimpan dan kontributor berikutnya melanjutkan dari sana.
           </div>
           <div className="hero-actions" style={{ marginTop: 4 }}>
             <Link className="btn" href="/patungan">
               {CTA_LABEL}
             </Link>
             <Link className="btn btn-secondary" href="/faq">
-              Baca FAQ &amp; aturan lengkap
+              Baca aturan lengkap
             </Link>
           </div>
         </div>

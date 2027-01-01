@@ -1,3 +1,4 @@
+import { yearLabel } from "./format";
 import { q, one } from "./db";
 import type { Paragraph } from "./text";
 
@@ -26,7 +27,7 @@ export interface BookData {
     subjects: string[];
     description: string | null;
     gutenbergId: number;
-    issuedYear: number | null;
+    yearLabel: string | null;
   };
   officialTitle: { title: string; source: string } | null;
   chunks: BookChunk[];
@@ -46,9 +47,10 @@ export async function getAssembledBook(workId: number): Promise<BookData | null>
     subjects: string[];
     description: string | null;
     gutenberg_id: number;
-    issued_year: number | null;
+    original_year: number | null;
+    original_year_label: string | null;
   }>(
-    `select w.id, w.slug, w.title, w.author_text, w.language, w.genres, w.subjects, w.description, e.gutenberg_id, w.issued_year
+    `select w.id, w.slug, w.title, w.author_text, w.language, w.genres, w.subjects, w.description, e.gutenberg_id, w.original_year, w.original_year_label
        from works w join editions e on e.work_id = w.id and e.is_primary where w.id = $1`,
     [workId],
   );
@@ -97,13 +99,13 @@ export async function getAssembledBook(workId: number): Promise<BookData | null>
       id: work.id,
       slug: work.slug,
       title: work.title,
-      author: work.author_text,
+      author: displayAuthor(work.author_text),
       language: work.language,
       genres: work.genres ?? [],
       subjects: work.subjects ?? [],
       description: work.description,
       gutenbergId: work.gutenberg_id,
-      issuedYear: work.issued_year,
+      yearLabel: yearLabel(work.original_year, work.original_year_label),
     },
     officialTitle: ot,
     chunks,
@@ -120,6 +122,7 @@ export function displayAuthor(authorText: string): string {
     .map((part) => {
       const cleaned = part
         .replace(/\[[^\]]+\]/g, "")
+        .replace(/\s*\([^)]*\)/g, "")
         .replace(/,\s*\d{1,4}\??\s*(?:B\.?C\.?E?\.?)?\s*[-–—]\s*\d{0,4}\??\s*(?:B\.?C\.?E?\.?)?/gi, "")
         .replace(/,\s*\d{4}\??\s*$/g, "")
         .replace(/\s+/g, " ")

@@ -16,7 +16,7 @@ function sampleBook(): BookData {
       subjects: ["Short stories"],
       description: "A story about two young people and their Christmas gifts.",
       gutenbergId: 7256,
-      issuedYear: 2005,
+      yearLabel: "1905",
     },
     officialTitle: null,
     chunks: [
@@ -45,7 +45,6 @@ function sampleCredit(): CreditSnapshot {
     licence: "CC-BY-4.0",
     licence_name: "Creative Commons Attribution 4.0 Internasional (CC BY 4.0)",
     licence_url: "https://creativecommons.org/licenses/by/4.0/deed.id",
-    threshold: 0.2,
     models: [{ model: "contoh-model", provider: "contoh", route: "mcp", chunks: 1, claim_id: 1 }],
     model_line: "Diterjemahkan dengan contoh-model via MCP (contoh); QA: qa-heuristik-lokal-v1",
     qa_model: "qa-heuristik-lokal-v1",

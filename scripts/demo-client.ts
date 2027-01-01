@@ -1,6 +1,6 @@
 /**
- * End-to-end demo client for "The Gift of the Magi" (Project Gutenberg #7256,
- * work id 6744). It behaves like an ordinary contributor with an MCP client:
+ * End-to-end demo client for "The Gift of the Magi" (Project Gutenberg
+ * #7256). It behaves like an ordinary contributor with an MCP client:
  *
  *   1. Claim the book anonymously through POST /api/claims (no account).
  *   2. Loop over the real MCP endpoint (/api/mcp): get_next_chunk -> submit_chunk
@@ -26,7 +26,8 @@ import { computeCreditSnapshot } from "../src/lib/credit";
 import { LICENCE_CODE } from "../src/lib/config";
 
 const APP_URL = (process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "");
-const WORK_ID = 6744;
+const GUTENBERG_ID = 7256;
+let WORK_ID = 0;
 const SUPPORTER = process.env.DEMO_SUPPORTER || "rayestu";
 const TRANSLATION_FILE = "scripts/demo-translation-gift-of-the-magi.json";
 const CLIENT_INFO = {
@@ -94,6 +95,9 @@ async function verifyEpub(epub: Buffer, expectedTitlePart: string) {
 }
 
 async function main() {
+  const found = await one<{ work_id: number }>(`select work_id from editions where gutenberg_id = $1`, [GUTENBERG_ID]);
+  assert(found, `Gutenberg #${GUTENBERG_ID} tidak ada di katalog. Jalankan bun run ingest dulu.`);
+  WORK_ID = found.work_id;
   console.log(`Demo klien untuk buku #${WORK_ID} — ${APP_URL}`);
   const work = await one<{ id: number; title: string; slug: string; status: string; chunk_count: number }>(
     `select id, title, slug, status, chunk_count from works where id = $1`,

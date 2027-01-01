@@ -53,7 +53,6 @@ function creditMeta(credit: CreditSnapshot): string {
     licence: credit.licence,
     licence_name: credit.licence_name,
     licence_url: credit.licence_url,
-    threshold: credit.threshold,
     models: credit.models,
     model_line: credit.model_line,
     qa_model: credit.qa_model,
@@ -154,12 +153,12 @@ ${co ? `${co}\n` : ""}<p class="meta">${xmlEscape(credit.model_line)}</p>
   });
 
   const contrib = credit.contributors
-    .map((c) => `<li>${xmlEscape(c.display_name)} &mdash; ${c.chunks} chunk (${Math.round(c.pct * 100)}%)</li>`)
+    .map((c) => `<li>${xmlEscape(c.display_name)} &mdash; ${c.chunks} bagian (${Math.round(c.pct * 100)}%)</li>`)
     .join("\n");
   const modelRows = credit.models
     .map(
       (m) =>
-        `<li>${xmlEscape(m.model ?? "model tidak dilaporkan")}${m.provider ? ` (${xmlEscape(m.provider)})` : ""} &mdash; ${m.chunks} chunk, rute ${xmlEscape(m.route)}</li>`,
+        `<li>${xmlEscape(m.model ?? "model tidak dilaporkan")}${m.provider ? ` (${xmlEscape(m.provider)})` : ""} &mdash; ${m.chunks} bagian, rute ${xmlEscape(m.route)}</li>`,
     )
     .join("\n");
   const official = book.officialTitle
@@ -177,13 +176,12 @@ ${co ? `${co}\n` : ""}<p class="meta">${xmlEscape(credit.model_line)}</p>
 <dt>Judul asli</dt><dd>${xmlEscape(book.work.title)}</dd>
 ${official}
 <dt>Penulis</dt><dd>${xmlEscape(author)}</dd>
-<dt>Sumber teks</dt><dd>Project Gutenberg ebook #${book.work.gutenbergId} (domain publik). Header, footer, lisensi, dan merek Project Gutenberg telah dihapus dari teks ini.</dd>
+${book.work.yearLabel ? `<dt>Terbit pertama</dt><dd>${xmlEscape(book.work.yearLabel)}</dd>\n` : ""}<dt>Sumber teks</dt><dd>Project Gutenberg ebook #${book.work.gutenbergId} (domain publik). Header, footer, lisensi, dan merek Project Gutenberg telah dihapus dari teks ini.</dd>
 <dt>Penerjemahan</dt><dd>Terjemahan otomatis oleh model AI yang dilaporkan kontributor, bukan terjemahan manusia. Terjemahan disusun paragraf demi paragraf dari teks sumber dan diperiksa dengan validasi otomatis serta QA.</dd>
 <dt>Model penerjemah &amp; QA</dt><dd>${xmlEscape(credit.model_line)}</dd>
 <dt>Rincian model</dt><dd><ul>${modelRows || "<li>Tidak ada metadata model.</li>"}</ul></dd>
 <dt>Versi prompt</dt><dd>${xmlEscape(credit.prompt_versions.join(", ") || "-")}</dd>
 <dt>Kontributor</dt><dd><ul>${contrib || "<li>-</li>"}</ul></dd>
-<dt>Ambang co-supporter</dt><dd>${Math.round(credit.threshold * 100)}% chunk</dd>
 <dt>Lisensi terjemahan</dt><dd>${xmlEscape(LICENCE_NAME)} (${xmlEscape(LICENCE_CODE)}). ${xmlEscape(LICENCE_URL)}</dd>
 <dt>Status hak cipta</dt><dd>Teks sumber berstatus domain publik di Indonesia (masa berlaku hak cipta penulis habis; aturan hidup + 70 tahun).</dd>
 </dl>
@@ -251,7 +249,7 @@ export async function buildEpub(book: BookData, credit: CreditSnapshot, buildHas
   const spineItems = pages.map((p) => `    <itemref idref="${p.id}"/>`).join("\n");
 
   const modelsMeta = credit.models
-    .map((m) => `    <meta property="gb:translator-model">${xmlEscape(`${m.model ?? "tidak dilaporkan"}${m.provider ? ` (${m.provider})` : ""} via ${m.route}, ${m.chunks} chunk`)}</meta>`)
+    .map((m) => `    <meta property="gb:translator-model">${xmlEscape(`${m.model ?? "tidak dilaporkan"}${m.provider ? ` (${m.provider})` : ""} via ${m.route}, ${m.chunks} bagian`)}</meta>`)
     .join("\n");
 
   const opf = `<?xml version="1.0" encoding="utf-8"?>
@@ -400,17 +398,18 @@ export function buildPdf(book: BookData, credit: CreditSnapshot): Promise<Buffer
       ["Judul asli", book.work.title],
       ...(book.officialTitle ? ([["Judul edisi Indonesia", `${book.officialTitle.title} (sumber: ${book.officialTitle.source})`]] as Array<[string, string]>) : []),
       ["Penulis", author],
+      ...(book.work.yearLabel ? ([["Terbit pertama", book.work.yearLabel]] as Array<[string, string]>) : []),
       ["Sumber teks", `Project Gutenberg ebook #${book.work.gutenbergId} (domain publik). Header, footer, lisensi, dan merek Project Gutenberg telah dihapus.`],
       ["Penerjemahan", "Terjemahan otomatis oleh model AI yang dilaporkan kontributor, bukan terjemahan manusia. Disusun paragraf demi paragraf dari teks sumber, diperiksa validasi otomatis dan QA."],
       ["Model & QA", credit.model_line],
       [
         "Rincian model",
-        credit.models.map((m) => `${m.model ?? "model tidak dilaporkan"}${m.provider ? ` (${m.provider})` : ""} — ${m.chunks} chunk, rute ${m.route}`).join("; ") || "-",
+        credit.models.map((m) => `${m.model ?? "model tidak dilaporkan"}${m.provider ? ` (${m.provider})` : ""} — ${m.chunks} bagian, rute ${m.route}`).join("; ") || "-",
       ],
       ["Versi prompt", credit.prompt_versions.join(", ") || "-"],
       [
         "Kontributor",
-        credit.contributors.map((c) => `${c.display_name} — ${c.chunks} chunk (${Math.round(c.pct * 100)}%)`).join("; ") || "-",
+        credit.contributors.map((c) => `${c.display_name} — ${c.chunks} bagian (${Math.round(c.pct * 100)}%)`).join("; ") || "-",
       ],
       ["Lisensi terjemahan", `${LICENCE_NAME} (${LICENCE_CODE}) — ${LICENCE_URL}`],
       ["Status hak cipta", "Teks sumber berstatus domain publik di Indonesia (hidup penulis + 70 tahun)."],

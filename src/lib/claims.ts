@@ -76,16 +76,19 @@ export async function sweepExpiredClaims(): Promise<number> {
       update works set status = 'available', updated_at = now()
        where id in (select work_id from expired)
          and status in ('claimed', 'in_progress')
-    ),
-    c as (
-      update claims set status = 'expired', updated_at = now()
-       where id in (select distinct claim_id from expired)
-         and status = 'active'
-         and not exists (
-           select 1 from claim_books cb2 where cb2.claim_id = claims.id and cb2.status = 'active'
-         )
     )
     select count(*)::int as n from expired
+  `);
+  // Separate statement on purpose: inside the CTE above, claim_books still
+  // looks the way it did before the update, so the claim would never close.
+  await q(`
+    update claims c
+       set status = case when exists (select 1 from claim_books cb where cb.claim_id = c.id and cb.status <> 'completed')
+                           or not exists (select 1 from claim_books cb where cb.claim_id = c.id)
+                         then 'expired' else 'completed' end,
+           updated_at = now()
+     where c.status = 'active'
+       and not exists (select 1 from claim_books cb where cb.claim_id = c.id and cb.status = 'active')
   `);
   return res[0]?.n ?? 0;
 }
@@ -324,6 +327,15 @@ export async function findClaimByCode(codeInput: string): Promise<(ClaimRow & { 
   return one<ClaimRow & { display_name: string; email: string | null }>(
     `select c.*, u.display_name, u.email from claims c join users u on u.id = c.user_id where c.code_hash = $1`,
     [sha256Hex(code)],
+  );
+}
+
+/** Pull requests are public, so they carry the claim's hash instead of the code. */
+export async function findClaimByRef(ref: string): Promise<(ClaimRow & { display_name: string; email: string | null }) | null> {
+  if (!/^[0-9a-f]{64}$/.test(ref)) return null;
+  return one<ClaimRow & { display_name: string; email: string | null }>(
+    `select c.*, u.display_name, u.email from claims c join users u on u.id = c.user_id where c.code_hash = $1`,
+    [ref],
   );
 }
 

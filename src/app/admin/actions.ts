@@ -1,9 +1,11 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { adminLogin, adminLogout, requireAdmin } from "@/lib/auth";
 import { q, tx } from "@/lib/db";
+import { rateLimit } from "@/lib/ratelimit";
 import { runQaForWork } from "@/lib/qa";
 import { publishWork, rebuildPublication, unpublishWork } from "@/lib/build";
 import { revokeClaim } from "@/lib/claims";
@@ -24,6 +26,13 @@ function back(msg: string, extra = ""): never {
 }
 
 export async function loginAction(fd: FormData) {
+  // Per address, plus a global ceiling because forwarded addresses can be faked.
+  const h = await headers();
+  const ip = h.get("x-forwarded-for")?.split(",")[0].trim() || h.get("x-real-ip") || "local";
+  const window = 15 * 60_000;
+  if (!rateLimit(`admin-login:${ip}`, 8, window).ok || !rateLimit("admin-login:all", 60, window).ok) {
+    redirect(`/admin/login?error=${encodeURIComponent("Terlalu banyak percobaan masuk. Coba lagi dalam 15 menit.")}`);
+  }
   const res = await adminLogin(s(fd, "username"), s(fd, "password"));
   if (!res.ok) redirect(`/admin/login?error=${encodeURIComponent(res.error)}`);
   redirect("/admin");

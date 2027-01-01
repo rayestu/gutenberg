@@ -43,3 +43,10 @@ export function epubSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/** Year a book was first published; an explicit label wins, negative years are BCE ("SM"). */
+export function yearLabel(year: number | null | undefined, label?: string | null): string | null {
+  if (label) return label;
+  if (year == null) return null;
+  return year < 0 ? `${-year} SM` : String(year);
+}

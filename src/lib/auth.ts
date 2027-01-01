@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { one, q } from "./db";
 import { randomToken, sha256Hex } from "./hash";
-import { ADMIN_USERNAME, ADMIN_PASSWORD, isSecureAppUrl } from "./config";
+import { ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_PASSWORD_MIN_LENGTH, adminCredentialsAreSafe, isSecureAppUrl } from "./config";
 
 // ---------------------------------------------------------------------------
 // Admin session: single shared admin login (username + password) for now.
@@ -39,12 +39,16 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 export async function adminLogin(usernameInput: string, passwordInput: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!adminCredentialsAreSafe()) {
+    return { ok: false, error: `Login admin dikunci: atur ADMIN_PASSWORD minimal ${ADMIN_PASSWORD_MIN_LENGTH} karakter di server.` };
+  }
   const username = (usernameInput || "").trim();
   const password = passwordInput || "";
   if (!safeEqual(username, ADMIN_USERNAME) || !safeEqual(password, ADMIN_PASSWORD)) {
     return { ok: false, error: "Nama pengguna atau kata sandi admin salah." };
   }
   const admin = await ensureAdminUser();
+  await q(`delete from sessions where expires_at <= now()`);
   const token = randomToken(32);
   const expires = new Date(Date.now() + ADMIN_SESSION_DAYS * 24 * 60 * 60 * 1000);
   await q(`insert into sessions(token_hash, user_id, expires_at) values ($1,$2,$3)`, [sha256Hex(token), admin.id, expires]);
@@ -101,13 +105,13 @@ export async function adminLogout(): Promise<void> {
 // ---------------------------------------------------------------------------
 export function validateSupporterName(nameInput: string): { ok: true; name: string } | { ok: false; error: string } {
   const name = cleanDisplayName(nameInput);
-  if (name.length < 2) return { ok: false, error: "Nama pendukung minimal 2 karakter." };
-  if (name.length > 60) return { ok: false, error: "Nama pendukung maksimal 60 karakter." };
-  if (!/[A-Za-zÀ-ÿ]/.test(name)) return { ok: false, error: "Nama pendukung harus mengandung huruf." };
+  if (name.length < 2) return { ok: false, error: "Nama kontributor minimal 2 karakter." };
+  if (name.length > 60) return { ok: false, error: "Nama kontributor maksimal 60 karakter." };
+  if (!/[A-Za-zÀ-ÿ]/.test(name)) return { ok: false, error: "Nama kontributor harus mengandung huruf." };
   if (/^(admin|administrator|sistem|system|anonim|anonymous)$/i.test(name)) {
     return { ok: false, error: "Nama itu dipakai sistem. Pilih nama lain." };
   }
-  if (/[\u0000-\u001F\u007F<>]/.test(name)) return { ok: false, error: "Nama pendukung mengandung karakter yang tidak diperbolehkan." };
+  if (/[\u0000-\u001F\u007F<>]/.test(name)) return { ok: false, error: "Nama kontributor mengandung karakter yang tidak diperbolehkan." };
   return { ok: true, name };
 }
 

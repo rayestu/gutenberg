@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Patungan terjemahkan",
-  description: "Klaim buku klasik domain publik, salin prompt ke asisten AI-mu, dan terbitkan terjemahan Bahasa Indonesia dengan namamu di kredit.",
+  description: "Klaim buku klasik domain publik, terjemahkan bersama asisten AI-mu, dan lihat namamu di kredit bukunya.",
 };
 
 function toPick(card: NonNullable<Awaited<ReturnType<typeof getWorkCard>>>): PickItem {
@@ -73,13 +73,11 @@ export default async function PatunganPage({
       <div className="page-head">
         <h1>{CTA_LABEL}</h1>
         <p className="lead">
-          Pilih buku klasik yang belum diterjemahkan, ambil (klaim), lalu biarkan asisten AI-mu menerjemahkannya bagian demi
-          bagian dari akunmu sendiri. Server memeriksa tiap bagian dan menerbitkan EPUB serta PDF dengan namamu di halaman
-          kredit.
+          Pilih buku, klaim, lalu biarkan asisten AI-mu menerjemahkannya bagian demi bagian. Setelah diperiksa, buku terbit
+          sebagai EPUB dan PDF dengan namamu di halaman kredit.
         </p>
         <p className="small muted">
-          Tidak perlu akun · gratis · tanpa memilih model · tidak perlu unggah berkas buku. Karena buku terlalu panjang untuk
-          sekali jalan, tiap buku dibagi menjadi beberapa bagian kecil yang disebut <em>chunk</em>.
+          Gratis dan tanpa akun. Semuanya berjalan di akun asisten AI-mu sendiri.
         </p>
       </div>
       {preselectNote ? (

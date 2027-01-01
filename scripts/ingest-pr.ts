@@ -9,9 +9,9 @@
  *
  *   bun scripts/ingest-pr.ts [--dir submissions] [--dry-run]
  *
- * The claim code is read from each submission file's `claim_code` field (or
- * the GB_PACK_CLAIM_CODE env var as a fallback). Once a claim is completed
- * the code is harmless; admin can revoke leaked claims at any time.
+ * Files name their claim by `claim_ref` (the hash of the code), never by the
+ * code itself. Work that was merged after its claim expired is still accepted
+ * and credited, unless someone else is working on that book right now.
  */
 import "./load-env";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -26,7 +26,7 @@ const dirArgIdx = args.indexOf("--dir");
 const baseDir = resolve(dirArgIdx >= 0 && args[dirArgIdx + 1] ? args[dirArgIdx + 1] : "submissions");
 
 interface Submission {
-  claim_code?: string;
+  claim_ref?: string;
   chunk_id: string;
   paragraphs: Array<{ id: string; text: string }>;
   client_info?: { model?: string; provider?: string; client?: string; version?: string };
@@ -100,9 +100,9 @@ async function main() {
       continue;
     }
 
-    const code = sub.claim_code || process.env.GB_PACK_CLAIM_CODE || "";
-    if (!code) {
-      console.error(`GAGAL ${rel}: claim_code kosong (isi di file atau set GB_PACK_CLAIM_CODE).`);
+    const claimRef = sub.claim_ref ?? "";
+    if (!/^[0-9a-f]{64}$/.test(claimRef)) {
+      console.error(`GAGAL ${rel}: claim_ref kosong atau tidak valid.`);
       failed++;
       continue;
     }
@@ -112,12 +112,10 @@ async function main() {
       continue;
     }
     try {
-      const res = await submitChunk({
-        code,
-        chunkId: sub.chunk_id,
-        paragraphs: sub.paragraphs,
-        clientInfo: sub.client_info ?? {},
-      });
+      const res = await submitChunk(
+        { code: "", chunkId: sub.chunk_id, paragraphs: sub.paragraphs, clientInfo: sub.client_info ?? {} },
+        { mergedPr: { claimRef } },
+      );
       if (res.ok) {
         if ("duplicate" in res && res.duplicate) {
           console.log(`DUPLIKAT ${sub.chunk_id}: teks sama sudah tersimpan (no-op).`);

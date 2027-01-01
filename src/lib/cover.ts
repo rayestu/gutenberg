@@ -16,8 +16,8 @@ export interface CoverGenreStyle {
 }
 
 const GENRE_STYLES: Record<string, CoverGenreStyle> = {
-  fiksi: { band: "#B4552D", text: "#F7F1E3", label: "Sastra & Fiksi" },
-  sastra: { band: "#B4552D", text: "#F7F1E3", label: "Sastra & Fiksi" },
+  fiksi: { band: "#B4552D", text: "#F7F1E3", label: "Fiksi & Sastra" },
+  sastra: { band: "#B4552D", text: "#F7F1E3", label: "Fiksi & Sastra" },
   anak: { band: "#D9A441", text: "#3A2E14", label: "Anak & Dongeng" },
   horor: { band: "#2B2B2E", text: "#F7F1E3", label: "Horor" },
   misteri: { band: "#2E4057", text: "#F7F1E3", label: "Misteri & Horor" },

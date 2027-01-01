@@ -3,6 +3,9 @@
 // deduplicates editions into works, runs the Indonesian rights filter, maps
 // genres and records chunk/token estimates.
 //
+// Safe to run again: existing works keep their id, slug, chunks, claims and
+// translations. Only metadata, rights and popularity are refreshed.
+//
 // Usage: bun scripts/ingest-catalogue.ts [--refresh]
 import "./load-env";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,8 +23,7 @@ import {
   type RightsEvaluation,
 } from "../src/lib/rights";
 import { mapGenres } from "../src/lib/genres";
-import { CURATED } from "../src/lib/curation";
-import type { PoolClient } from "pg";
+import { applyCuration } from "../src/lib/apply-curation";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 const CACHE = path.join(ROOT, "data/cache");
@@ -184,14 +186,19 @@ async function main() {
   // ---- Choose primary edition & evaluate rights/genres ----------------------
   const works: WorkGroup[] = [];
   for (const [key, g] of groups) {
-    const editions = g.editions.sort((a, b) => {
-      const aEn = a.language === "en" ? 0 : 1;
-      const bEn = b.language === "en" ? 0 : 1;
-      if (aEn !== bEn) return aEn - bEn;
-      return a.gutenbergId - b.gutenbergId;
-    });
+    // Prefer an edition we may publish: one duplicate can carry a protected
+    // illustrator or translator while another is clean.
+    const ranked = g.editions
+      .map((edition) => ({ edition, rights: evaluateRights(edition.creators, year) }))
+      .sort(
+        (a, b) =>
+          Number(a.rights.status !== "eligible") - Number(b.rights.status !== "eligible") ||
+          Number(a.edition.language !== "en") - Number(b.edition.language !== "en") ||
+          a.edition.gutenbergId - b.edition.gutenbergId,
+      );
+    const editions = ranked.map((r) => r.edition);
     const primary = editions[0];
-    const rights = evaluateRights(primary.creators, year);
+    const rights = ranked[0].rights;
     const genres = mapGenres({
       subjects: primary.subjects,
       bookshelves: primary.bookshelves,
@@ -210,191 +217,189 @@ async function main() {
   const client = await pool.connect();
   try {
     await client.query("begin");
-    await client.query("truncate table authors, works, editions, work_authors, rights_checks, genres restart identity cascade");
-
     // Genres
     const { GENRES } = await import("../src/lib/genres");
     for (let i = 0; i < GENRES.length; i++) {
-      await client.query("insert into genres(slug, name, description, sort) values ($1,$2,$3,$4)", [
-        GENRES[i].slug,
-        GENRES[i].name,
-        GENRES[i].description,
-        i,
-      ]);
+      await client.query(
+        `insert into genres(slug, name, description, sort) values ($1,$2,$3,$4)
+         on conflict (slug) do update set name = excluded.name, description = excluded.description, sort = excluded.sort`,
+        [GENRES[i].slug, GENRES[i].name, GENRES[i].description, i],
+      );
     }
+
+    /** Send rows as JSON in batches; `sql` reads them as x(...). */
+    const batched = async (label: string, rows: unknown[], size: number, sql: string) => {
+      const t = Date.now();
+      const out: any[] = [];
+      for (let i = 0; i < rows.length; i += size) out.push(...(await client.query(sql, [JSON.stringify(rows.slice(i, i + size))])).rows);
+      console.log(`[ingest] ${label}: ${rows.length} rows, ${((Date.now() - t) / 1000).toFixed(1)}s`);
+      return out;
+    };
+
+    // What is already in the database, by Project Gutenberg id.
+    const existing = (
+      await client.query(`
+        select w.id, w.slug, w.chunk_count, e.gutenberg_id, e.is_primary
+          from editions e join works w on w.id = e.work_id`)
+    ).rows as Array<{ id: number; slug: string; chunk_count: number | null; gutenberg_id: number; is_primary: boolean }>;
+    const byEdition = new Map(existing.map((r) => [r.gutenberg_id, r]));
+    const primaryOf = new Map(existing.filter((r) => r.is_primary).map((r) => [r.id, r.gutenberg_id]));
+    const slugs = new Set(existing.map((r) => r.slug));
+    const firstRun = existing.length === 0;
+
+    const workId = new Map<WorkGroup, number>();
+    const taken = new Set<number>();
+    const fresh: WorkGroup[] = [];
+    for (const w of works) {
+      const hit = byEdition.get(w.primary.gutenbergId) ?? w.editions.map((e) => byEdition.get(e.gutenbergId)).find(Boolean);
+      if (hit && !taken.has(hit.id)) {
+        taken.add(hit.id);
+        workId.set(w, hit.id);
+        // Once a book has been split into chunks its source edition is fixed.
+        const currentPrimary = primaryOf.get(hit.id);
+        if (hit.chunk_count && currentPrimary && currentPrimary !== w.primary.gutenbergId) {
+          const kept = w.editions.find((e) => e.gutenbergId === currentPrimary);
+          if (kept) {
+            w.primary = kept;
+            w.rights = evaluateRights(kept.creators, year);
+          }
+        }
+      } else if (!hit) fresh.push(w);
+    }
+    console.log(`[ingest] existing works matched=${workId.size}, new works=${fresh.length}`);
 
     // Authors (dedupe by raw string)
     const authorIdByRaw = new Map<string, number>();
     const allCreators = new Map<string, Creator>();
     for (const w of works) for (const c of w.primary.creators) if (!allCreators.has(c.raw)) allCreators.set(c.raw, c);
-    const authorList = [...allCreators.values()];
-    for (let i = 0; i < authorList.length; i += 400) {
-      const batch = authorList.slice(i, i + 400);
-      const values: unknown[] = [];
-      const tuples: string[] = [];
-      batch.forEach((c, j) => {
-        const b = j * 9;
-        tuples.push(`($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8},$${b + 9})`);
-        values.push(c.raw, c.name, c.displayName, c.sortName, c.role, c.birthYear, c.deathYear, c.deathKnown, c.isCorporate);
-      });
-      const res = await client.query(
-        `insert into authors(raw, name, display_name, sort_name, role, birth_year, death_year, death_known, is_corporate)
-         values ${tuples.join(",")} returning id, raw`,
-        values,
-      );
-      for (const row of res.rows) authorIdByRaw.set(row.raw, row.id);
-    }
+    await batched("authors", 
+      [...allCreators.values()].map((c) => ({
+        raw: c.raw, name: c.name, display_name: c.displayName, sort_name: c.sortName, role: c.role,
+        birth_year: c.birthYear, death_year: c.deathYear, death_known: c.deathKnown, is_corporate: c.isCorporate,
+      })),
+      2000,
+      `insert into authors(raw, name, display_name, sort_name, role, birth_year, death_year, death_known, is_corporate)
+       select * from jsonb_to_recordset($1::jsonb) as x(raw text, name text, display_name text, sort_name text, role text,
+              birth_year int, death_year int, death_known boolean, is_corporate boolean)
+       on conflict (raw) do update set name = excluded.name, display_name = excluded.display_name, sort_name = excluded.sort_name,
+              role = excluded.role, birth_year = excluded.birth_year, death_year = excluded.death_year,
+              death_known = excluded.death_known, is_corporate = excluded.is_corporate
+        where (authors.name, authors.display_name, authors.sort_name, authors.role, authors.birth_year, authors.death_year, authors.death_known, authors.is_corporate)
+              is distinct from (excluded.name, excluded.display_name, excluded.sort_name, excluded.role, excluded.birth_year, excluded.death_year, excluded.death_known, excluded.is_corporate)`,
+    );
+    for (const r of (await client.query(`select id, raw from authors`)).rows) authorIdByRaw.set(r.raw, r.id);
 
-    // Works
-    const ids = new Set<string>();
-    for (const w of works) {
-      let s = w.slug;
-      let n = 2;
-      while (ids.has(s)) s = `${w.slug.slice(0, 85)}-${n++}`;
-      w.slug = s;
-      ids.add(s);
+    for (const w of fresh) {
+      const base = w.slug;
+      for (let n = 2; slugs.has(w.slug); n++) w.slug = `${base.slice(0, 85)}-${n}`;
+      slugs.add(w.slug);
     }
-    const workIdBySlug = new Map<string, number>();
-    const workIdByGutenberg = new Map<number, number>();
-    for (let i = 0; i < works.length; i += 300) {
-      const batch = works.slice(i, i + 300);
-      const values: unknown[] = [];
-      const tuples: string[] = [];
-      batch.forEach((w, j) => {
-        const b = j * 17;
-        tuples.push(
-          `($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8},$${b + 9},$${b + 10},$${b + 11},$${b + 12},$${b + 13},$${b + 14},$${b + 15},$${b + 16},$${b + 17})`,
-        );
-        const p = w.primary;
-        const primaryAuthor = p.creators.find((c) => c.role === "author") || p.creators[0] || null;
-        const top = pop.get(p.gutenbergId);
-        const rightStatus = w.rights.status;
-        const workStatus =
-          rightStatus === "eligible" ? "available" : rightStatus === "ineligible" ? "unavailable_rights" : "needs_review";
-        values.push(
-          w.slug,
-          p.title,
-          normTitleForGroup(p.title),
-          p.authorText,
-          primaryAuthor ? authorIdByRaw.get(primaryAuthor.raw) : null,
-          p.language,
-          p.issuedYear,
-          p.subjects,
-          p.bookshelves,
-          p.locc,
-          w.genres,
-          w.genres[0],
-          workStatus,
-          rightStatus,
-          w.rights.reason,
-          top?.rank ?? null,
-          top?.downloads ?? null,
-        );
-      });
-      const res = await client.query(
-        `insert into works(slug, title, title_norm, author_text, primary_author_id, language, issued_year,
-           subjects, bookshelves, locc, genres, primary_genre, status, rights_status, rights_reason, popularity_rank, downloads_30d)
-         values ${tuples.join(",")} returning id, slug`,
-        values,
-      );
-      for (const row of res.rows) workIdBySlug.set(row.slug, row.id);
-    }
-    works.forEach((w) => workIdByGutenberg.set(w.primary.gutenbergId, workIdBySlug.get(w.slug)!));
+    const workRow = (w: WorkGroup) => {
+      const p = w.primary;
+      const primaryAuthor = p.creators.find((c) => c.role === "author") || p.creators[0] || null;
+      const top = w.editions.map((e) => pop.get(e.gutenbergId)).filter((t): t is TopEntry => Boolean(t)).sort((a, b) => a.rank - b.rank)[0];
+      return {
+        id: workId.get(w) ?? null, slug: w.slug, title: p.title, title_norm: normTitleForGroup(p.title), author_text: p.authorText,
+        primary_author_id: primaryAuthor ? authorIdByRaw.get(primaryAuthor.raw) : null, language: p.language, issued_year: p.issuedYear,
+        subjects: p.subjects, bookshelves: p.bookshelves, locc: p.locc, genres: w.genres, primary_genre: w.genres[0],
+        rights_status: w.rights.status, rights_reason: w.rights.reason,
+        status: w.rights.status === "eligible" ? "available" : w.rights.status === "ineligible" ? "unavailable_rights" : "needs_review",
+        popularity_rank: top?.rank ?? null, downloads_30d: top?.downloads ?? null,
+      };
+    };
+    const X = `jsonb_to_recordset($1::jsonb) as x(id int, slug text, title text, title_norm text, author_text text, primary_author_id int,
+        language text, issued_year int, subjects text[], bookshelves text[], locc text[], genres text[], primary_genre text,
+        rights_status text, rights_reason text, status text, popularity_rank int, downloads_30d int)`;
 
-    // Editions
-    const editionRows: Array<[number, number, string, string, string | null, boolean]> = [];
-    for (const w of works) {
-      const wid = workIdBySlug.get(w.slug)!;
-      for (const e of w.editions) {
-        editionRows.push([wid, e.gutenbergId, e.title, e.language, e.issued, e.gutenbergId === w.primary.gutenbergId]);
-      }
-    }
-    for (let i = 0; i < editionRows.length; i += 400) {
-      const batch = editionRows.slice(i, i + 400);
-      const values: unknown[] = [];
-      const tuples: string[] = [];
-      batch.forEach((e, j) => {
-        const b = j * 6;
-        tuples.push(`($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6})`);
-        values.push(...e);
-      });
-      await client.query(
-        `insert into editions(work_id, gutenberg_id, title, language, issued, is_primary) values ${tuples.join(",")}`,
-        values,
-      );
-    }
+    // Rights an admin decided by hand win over the automatic filter, and a book
+    // that is being translated or is published never changes status here.
+    const changed = await batched("works (update)", 
+      [...workId.keys()].map(workRow),
+      1000,
+      `update works w set
+          title = x.title, title_norm = x.title_norm, author_text = x.author_text, primary_author_id = x.primary_author_id,
+          language = x.language, issued_year = x.issued_year, subjects = x.subjects, bookshelves = x.bookshelves, locc = x.locc,
+          genres = x.genres, primary_genre = x.primary_genre, popularity_rank = x.popularity_rank, downloads_30d = x.downloads_30d,
+          rights_status = case when k.keep then w.rights_status else x.rights_status end,
+          rights_reason = case when k.keep then w.rights_reason else x.rights_reason end,
+          status = case when k.keep then w.status else x.status end,
+          updated_at = case when (w.title, w.author_text, w.genres, w.rights_status, w.rights_reason) is distinct from
+                                 (x.title, x.author_text, x.genres, x.rights_status, x.rights_reason) then now() else w.updated_at end
+         from ${X}
+         join works o on o.id = x.id
+        cross join lateral (select o.status in ('claimed','in_progress','qa','published') or coalesce(o.rights_reason, '') ilike '%admin%' as keep) k
+        where w.id = x.id
+          and (o.title, o.title_norm, o.author_text, o.primary_author_id, o.language, o.issued_year, o.subjects, o.bookshelves, o.locc,
+               o.genres, o.primary_genre, o.popularity_rank, o.downloads_30d, o.rights_status, o.rights_reason)
+              is distinct from
+              (x.title, x.title_norm, x.author_text, x.primary_author_id, x.language, x.issued_year, x.subjects, x.bookshelves, x.locc,
+               x.genres, x.primary_genre, x.popularity_rank, x.downloads_30d, x.rights_status, x.rights_reason)
+        returning w.id, k.keep, o.rights_status as before, x.rights_status as after, o.author_text is distinct from x.author_text as new_authors`,
+    );
+    const inserted = await batched("works (new)", 
+      fresh.map(workRow),
+      1000,
+      `insert into works(slug, title, title_norm, author_text, primary_author_id, language, issued_year, subjects, bookshelves, locc,
+              genres, primary_genre, status, rights_status, rights_reason, popularity_rank, downloads_30d)
+       select slug, title, title_norm, author_text, primary_author_id, language, issued_year, subjects, bookshelves, locc,
+              genres, primary_genre, status, rights_status, rights_reason, popularity_rank, downloads_30d from ${X}
+       returning id, slug`,
+    );
+    const idBySlug = new Map(inserted.map((r) => [r.slug, r.id]));
+    for (const w of fresh) workId.set(w, idBySlug.get(w.slug)!);
 
-    // Work authors
-    const waRows: Array<[number, number, string, number]> = [];
-    for (const w of works) {
-      const wid = workIdBySlug.get(w.slug)!;
-      w.primary.creators.forEach((c, idx) => {
-        waRows.push([wid, authorIdByRaw.get(c.raw)!, c.role, idx]);
-      });
-    }
-    for (let i = 0; i < waRows.length; i += 500) {
-      const batch = waRows.slice(i, i + 500);
-      const values: unknown[] = [];
-      const tuples: string[] = [];
-      batch.forEach((e, j) => {
-        const b = j * 4;
-        tuples.push(`($${b + 1},$${b + 2},$${b + 3},$${b + 4})`);
-        values.push(...e);
-      });
-      await client.query(
-        `insert into work_authors(work_id, author_id, role, position) values ${tuples.join(",")} on conflict do nothing`,
-        values,
-      );
-    }
+    const conflicts = changed.filter((r) => r.keep && r.before === "eligible" && r.after !== "eligible");
+    if (conflicts.length) console.warn(`[ingest] PERIKSA: ${conflicts.length} buku aktif/terbit kini tidak lolos filter: ${conflicts.map((r) => r.id).join(", ")}`);
 
-    // Rights checks
-    const rcRows = works.map((w) => {
-      const wid = workIdBySlug.get(w.slug)!;
-      const creators = w.rights.creators.map((c) => ({
-        raw: c.raw,
-        name: c.name,
-        role: c.role,
-        death_year: c.deathYear,
-        death_known: c.deathKnown,
-        is_corporate: c.isCorporate,
-      }));
-      return [wid, RIGHTS_RULE, year, w.rights.status, w.rights.maxCreatorDeathYear, w.rights.reason, JSON.stringify(creators), w.rights.flags];
-    });
-    for (let i = 0; i < rcRows.length; i += 400) {
-      const batch = rcRows.slice(i, i + 400);
-      const values: unknown[] = [];
-      const tuples: string[] = [];
-      batch.forEach((e, j) => {
-        const b = j * 8;
-        tuples.push(`($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8})`);
-        values.push(...e);
-      });
-      await client.query(
-        `insert into rights_checks(work_id, rule, publication_year, status, max_death_year, reason, creators, flags)
-         values ${tuples.join(",")}`,
-        values,
-      );
-    }
+    // Editions: an edition never moves to another work.
+    await batched("editions", 
+      [...workId].flatMap(([w, id]) => w.editions.map((e) => ({ work_id: id, gutenberg_id: e.gutenbergId, title: e.title, language: e.language, issued: e.issued }))),
+      2000,
+      `insert into editions(work_id, gutenberg_id, title, language, issued)
+       select * from jsonb_to_recordset($1::jsonb) as x(work_id int, gutenberg_id int, title text, language text, issued date)
+       on conflict (gutenberg_id) do update set title = excluded.title, language = excluded.language, issued = excluded.issued
+        where (editions.title, editions.language, editions.issued) is distinct from (excluded.title, excluded.language, excluded.issued)`,
+    );
+    await batched("primary editions", 
+      [...workId].map(([w, id]) => ({ work_id: id, gutenberg_id: w.primary.gutenbergId })),
+      2000,
+      `update editions e set is_primary = (e.gutenberg_id = x.gutenberg_id)
+         from jsonb_to_recordset($1::jsonb) as x(work_id int, gutenberg_id int)
+        where e.work_id = x.work_id and e.is_primary is distinct from (e.gutenberg_id = x.gutenberg_id)
+          and exists (select 1 from editions p where p.work_id = x.work_id and p.gutenberg_id = x.gutenberg_id)`,
+    );
 
-    // Curated list (by primary PG ebook id), descriptions and official titles
-    await applyCuration(client, workIdByGutenberg);
-    const { DESCRIPTIONS, OFFICIAL_TITLES } = await import("../src/lib/curation");
-    for (const [gidStr, desc] of Object.entries(DESCRIPTIONS)) {
-      const wid = workIdByGutenberg.get(Number(gidStr));
-      if (wid) await client.query("update works set description = $1 where id = $2", [desc, wid]);
-    }
-    await client.query("delete from official_titles");
-    for (const ot of OFFICIAL_TITLES) {
-      const wid = workIdByGutenberg.get(ot.gutenbergId);
-      if (!wid) continue;
-      await client.query("insert into official_titles(work_id, title, source, source_url, notes) values ($1,$2,$3,$4,$5)", [
-        wid,
-        ot.title,
-        ot.source,
-        ot.sourceUrl ?? null,
-        ot.notes ?? null,
-      ]);
-    }
+    // Work authors: only for works whose creators changed
+    const reauthor = new Set<number>([...changed.filter((r) => r.new_authors).map((r) => r.id), ...inserted.map((r) => r.id)]);
+    await batched("old work authors", [...reauthor], 5000, `delete from work_authors where work_id in (select value::int from jsonb_array_elements_text($1::jsonb))`);
+    await batched("work authors", 
+      [...workId].filter(([, id]) => reauthor.has(id)).flatMap(([w, id]) => w.primary.creators.map((c, i) => ({ work_id: id, author_id: authorIdByRaw.get(c.raw), role: c.role, position: i }))),
+      4000,
+      `insert into work_authors(work_id, author_id, role, position)
+       select * from jsonb_to_recordset($1::jsonb) as x(work_id int, author_id int, role text, position int) on conflict do nothing`,
+    );
+
+    // Rights history: add a row only when the outcome changed.
+    const lastCheck = new Map(
+      (await client.query(`select distinct on (work_id) work_id, status, reason, publication_year from rights_checks order by work_id, id desc`)).rows.map(
+        (r) => [r.work_id, `${r.status}|${r.reason}|${r.publication_year}`],
+      ),
+    );
+    await batched("rights checks", 
+      [...workId].filter(([w, id]) => lastCheck.get(id) !== `${w.rights.status}|${w.rights.reason}|${year}`).map(([w, id]) => ({
+        work_id: id, rule: RIGHTS_RULE, publication_year: year, status: w.rights.status, max_death_year: w.rights.maxCreatorDeathYear,
+        reason: w.rights.reason, flags: w.rights.flags,
+        creators: w.rights.creators.map((c) => ({ raw: c.raw, name: c.name, role: c.role, death_year: c.deathYear, death_known: c.deathKnown, is_corporate: c.isCorporate })),
+      })),
+      1000,
+      `insert into rights_checks(work_id, rule, publication_year, status, max_death_year, reason, creators, flags)
+       select x.work_id, x.rule, x.publication_year, x.status, x.max_death_year, x.reason, x.creators, x.flags
+         from jsonb_to_recordset($1::jsonb) as x(work_id int, rule text, publication_year int, status text, max_death_year int, reason text, creators jsonb, flags text[])`,
+    );
+
+    // The curated list in curation.ts seeds an empty catalogue; afterwards /admin owns it.
+    const cur = await applyCuration(client, { resetList: firstRun });
+    console.log(`[ingest] curated ids not found: ${cur.missing.join(", ") || "none"}`);
 
     // Stats -> meta
     const statsRes = await client.query(`
@@ -423,22 +428,6 @@ async function main() {
     client.release();
     await closePool();
   }
-}
-
-async function applyCuration(client: PoolClient, workIdByGutenberg: Map<number, number>) {
-  await client.query("update works set curated = false, curated_order = null");
-  let order = 0;
-  const missing: number[] = [];
-  for (const gid of CURATED) {
-    const wid = workIdByGutenberg.get(gid);
-    if (!wid) {
-      missing.push(gid);
-      continue;
-    }
-    order++;
-    await client.query("update works set curated = true, curated_order = $1 where id = $2", [order, wid]);
-  }
-  console.log(`[ingest] curated: ${order} marked, ${missing.length} ids not found as primary editions: ${missing.join(", ")}`);
 }
 
 main().catch((err) => {

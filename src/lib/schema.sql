@@ -1,4 +1,4 @@
--- 80 Ribu Buku Klasik Gratis — schema (PostgreSQL)
+-- Buku Klasik Gratis — schema (PostgreSQL)
 -- Works on PostgreSQL 14+ and on PGlite (WASM Postgres) for local development.
 
 -- ---------------------------------------------------------------------------
@@ -27,7 +27,9 @@ create table if not exists works (
   author_text text not null default '',
   primary_author_id int references authors(id),
   language text not null default 'en',
-  issued_year int,
+  issued_year int,                        -- Project Gutenberg release year (internal, never shown as the book's year)
+  original_year int,                      -- year the book was first published; negative = BCE, null = unknown
+  original_year_label text,               -- shown instead of the number when one year would mislead
   subjects text[] not null default '{}',
   bookshelves text[] not null default '{}',
   locc text[] not null default '{}',
@@ -52,6 +54,9 @@ create table if not exists works (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- Columns added after the first release; safe to run again on a live database.
+alter table works add column if not exists original_year int;
+alter table works add column if not exists original_year_label text;
 create index if not exists works_status_idx on works(status);
 create index if not exists works_rights_idx on works(rights_status);
 create index if not exists works_genre_idx on works(primary_genre);
