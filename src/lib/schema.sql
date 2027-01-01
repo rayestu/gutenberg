@@ -322,6 +322,36 @@ create table if not exists rate_limits (
   reset_at timestamptz not null
 );
 
+-- Heavy work waiting for scripts/jobs.ts (only used with HEAVY_WORK=github).
+create table if not exists jobs (
+  id bigserial primary key,
+  kind text not null check (kind in ('prepare', 'qa', 'build', 'rebuild')),
+  work_id int not null references works(id) on delete cascade,
+  status text not null default 'queued' check (status in ('queued', 'running', 'done', 'failed')),
+  attempts int not null default 0,
+  error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists jobs_one_open_per_work on jobs(kind, work_id) where status in ('queued', 'running');
+create index if not exists jobs_work_idx on jobs(work_id, id);
+
+-- EPUB/PDF built ahead of time, waiting for an admin to publish them.
+create table if not exists book_drafts (
+  work_id int primary key references works(id) on delete cascade,
+  qa_run_id int not null references qa_runs(id) on delete cascade,
+  build_hash text not null,
+  epub_key text not null,
+  pdf_key text not null,
+  epub_bytes int not null,
+  pdf_bytes int not null,
+  epub_filename text not null,
+  pdf_filename text not null,
+  credit_snapshot jsonb not null,
+  prompt_versions text[] not null default '{}',
+  created_at timestamptz not null default now()
+);
+
 -- Supabase publishes the public schema through its Data API. Row level security
 -- without policies blocks that door. The app connects as the table owner, which
 -- is not affected.

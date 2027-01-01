@@ -4,7 +4,7 @@ import { getClaimInfo, getNextChunk, parseChunkPublicId, submitChunk, getProgres
 import { runQaForWork } from "@/lib/qa";
 import { translationInstructions } from "@/lib/prompt";
 import { normalizeClaimCode } from "@/lib/hash";
-import { workerContext } from "@/lib/cloudflare";
+import { heavyWorkElsewhere } from "@/lib/jobs";
 import { clientIp, rateLimit } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
@@ -35,7 +35,7 @@ const TOOLS = [
   {
     name: "get_next_chunk",
     description:
-      "Ambil SATU potongan teks sumber berikutnya yang belum diterjemahkan untuk klaim ini. Hasil berisi chunk_id, daftar paragraf {\"id\":\"p0001\",\"text\":\"...\"}, glosarium nama/istilah dengan padanan tetap, konteks paragraf sebelumnya, dan instructions (aturan terjemahan wajib). Terjemahkan SEMUA paragraf lalu panggil submit_chunk dengan chunk_id yang sama. Ulangi sampai hasil berstatus \"done\" (atau error claim_expired). Bila submit_chunk mengembalikan ok:false, perbaiki error lalu kirim ulang chunk yang sama. Argumen: {\"claim_code\":\"GB-XXXX-XXXX-XXXX\"}.",
+      "Ambil SATU potongan teks sumber berikutnya yang belum diterjemahkan untuk klaim ini. Hasil berisi chunk_id, daftar paragraf {\"id\":\"p0001\",\"text\":\"...\"}, glosarium nama/istilah dengan padanan tetap, konteks paragraf sebelumnya, dan instructions (aturan terjemahan wajib). Terjemahkan SEMUA paragraf lalu panggil submit_chunk dengan chunk_id yang sama. Kalau hasil berstatus \"preparing\", teks buku masih disiapkan: tunggu 15 detik lalu panggil lagi sendiri, tanpa bertanya kepada pengguna. Ulangi sampai hasil berstatus \"done\" (atau error claim_expired). Bila submit_chunk mengembalikan ok:false, perbaiki error lalu kirim ulang chunk yang sama. Argumen: {\"claim_code\":\"GB-XXXX-XXXX-XXXX\"}.",
     inputSchema: CLAIM_CODE_SCHEMA,
   },
   {
@@ -123,8 +123,8 @@ async function callTool(name: string, args: any): Promise<{ payload: Record<stri
     });
     // The last chunk finishes a book: answer the contributor now, then let the
     // AI reviewers read the whole book. `bun run qa` picks up anything missed.
-    // Workers stop background work after 30 seconds, so there the cron does it.
-    if (!workerContext() && res.ok && !res.duplicate && res.book_status === "completed" && (editorEndpoint() || auditEndpoint())) {
+    // With HEAVY_WORK=github the job runner does it.
+    if (!heavyWorkElsewhere() && res.ok && !res.duplicate && res.book_status === "completed" && (editorEndpoint() || auditEndpoint())) {
       const workId = parseChunkPublicId(args.chunk_id)!.workId;
       after(() => runQaForWork(workId).catch((err) => console.error(`[qa] buku ${workId}:`, err instanceof Error ? err.message : err)));
     }

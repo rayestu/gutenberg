@@ -1,4 +1,5 @@
 import { defineCloudflareConfig } from "@opennextjs/cloudflare";
 
-// Every page is rendered per request, so no incremental cache is configured.
+// Pages are rendered per request and saved by cloudflare/pages.ts, so no
+// incremental cache is configured here.
 export default defineCloudflareConfig();

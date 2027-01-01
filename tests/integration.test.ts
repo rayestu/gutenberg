@@ -13,7 +13,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { getNextChunk, submitChunk } from "../src/lib/pipeline";
 import { computeCreditSnapshot } from "../src/lib/credit";
-import { evaluatePublishGate, getPublication, openPublicationFile, publishWork, rebuildPublication, unpublishWork } from "../src/lib/build";
+import { buildDraft, evaluatePublishGate, getPublication, openPublicationFile, publishWork, rebuildPublication, unpublishWork } from "../src/lib/build";
 
 // Six distinct paragraph pairs so every chunk translation is unique (QA
 // treats identical chunk translations as a critical duplication error).
@@ -125,7 +125,7 @@ describe("claims, leases, resume and credit (DB integration)", () => {
     // First chunk, idempotent repeat, and immutability conflict.
     const nextA = await getNextChunk(claimA.code.toLowerCase().replace(/-/g, " "));
     expect(nextA.ok && nextA.chunk_id).toBe(`w${workId}-c000`);
-    if (!nextA.ok || nextA.status === "done") throw new Error("expected first chunk");
+    if (!nextA.ok || nextA.status !== "chunk") throw new Error("expected first chunk");
     const first = await submitChunk({
       code: claimA.code,
       chunkId: nextA.chunk_id,
@@ -162,12 +162,12 @@ describe("claims, leases, resume and credit (DB integration)", () => {
     // Resume: the new contributor starts at the first unaccepted chunk.
     const nextB = await getNextChunk(claimB.code);
     expect(nextB.ok && nextB.chunk_id).toBe(`w${workId}-c001`);
-    if (!nextB.ok || nextB.status === "done") throw new Error("expected second chunk");
+    if (!nextB.ok || nextB.status !== "chunk") throw new Error("expected second chunk");
 
     for (let i = 1; i < 5; i++) {
       const target = await getNextChunk(claimB.code);
       expect(target.ok).toBe(true);
-      if (!target.ok || target.status === "done") throw new Error("expected pending chunk");
+      if (!target.ok || target.status !== "chunk") throw new Error("expected pending chunk");
       expect(target.chunk_id).toBe(`w${workId}-c${String(i).padStart(3, "0")}`);
       const res = await submitChunk({
         code: claimB.code,
@@ -220,7 +220,7 @@ describe("claims, leases, resume and credit (DB integration)", () => {
     if (!claimA.ok) return;
     const c0 = await getNextChunk(claimA.code);
     expect(c0.ok).toBe(true);
-    if (!c0.ok || c0.status === "done") throw new Error("expected first chunk");
+    if (!c0.ok || c0.status !== "chunk") throw new Error("expected first chunk");
     expect((await submitChunk({ code: claimA.code, chunkId: c0.chunk_id, paragraphs: translated("p0001", 0) })).ok).toBe(true);
 
     await q(`update claim_books set lease_expires_at = now() - interval '1 minute' where claim_id = $1`, [claimA.claimId]);
@@ -230,7 +230,7 @@ describe("claims, leases, resume and credit (DB integration)", () => {
 
     for (let i = 1; i < 6; i++) {
       const next = await getNextChunk(claimB.code);
-      if (!next.ok || next.status === "done") throw new Error("expected pending chunk");
+      if (!next.ok || next.status !== "chunk") throw new Error("expected pending chunk");
       const res = await submitChunk({
         code: claimB.code,
         chunkId: next.chunk_id,
@@ -321,6 +321,31 @@ describe("claims, leases, resume and credit (DB integration)", () => {
     expect((await one<{ status: string }>(`select status from works where id = $1`, [workId]))!.status).toBe("qa");
     expect((await computeCreditSnapshot(workId)).finisher.user_id).toBe(user1);
   }, 60_000);
+
+  it("queues a missing text, keeps the client waiting by itself, and reports a real failure", async (ctx) => {
+    if (!dbAvailable) return ctx.skip();
+    vi.stubEnv("HEAVY_WORK", "github");
+    vi.stubEnv("GITHUB_JOBS_TOKEN", "");
+    try {
+      const workId = await makeWork(2, "siap");
+      await q(`update works set chunk_count = null where id = $1`, [workId]);
+      const claim = await createClaim({ userId: await makeUser("siap"), mode: "single", workIds: [workId], acceptLicence: true });
+      if (!claim.ok) throw new Error(claim.message);
+      for (let i = 0; i < 2; i++) expect(await getNextChunk(claim.code, 0)).toMatchObject({ ok: true, status: "preparing", retry_after_seconds: 15 });
+      expect(await q(`select kind, status from jobs where work_id = $1`, [workId])).toEqual([{ kind: "prepare", status: "queued" }]);
+
+      // Ready while the request is still open: the same call returns the chunk.
+      const waiting = getNextChunk(claim.code, 10_000);
+      await q(`update works set chunk_count = 2 where id = $1`, [workId]);
+      expect(await waiting).toMatchObject({ ok: true, status: "chunk", chunk_id: `w${workId}-c000` });
+
+      await q(`update works set chunk_count = null where id = $1`, [workId]);
+      await q(`update jobs set status = 'failed', error = 'unduhan gagal' where work_id = $1`, [workId]);
+      expect(await getNextChunk(claim.code, 0)).toMatchObject({ ok: false, error: "source_unavailable" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
 
   describe("AI review", () => {
     afterEach(() => vi.unstubAllEnvs());
@@ -454,6 +479,25 @@ describe("claims, leases, resume and credit (DB integration)", () => {
         expect(await unpublishWork(workId, "uji")).toEqual({ ok: true, filesLeft: [] });
         expect(bucket.size).toBe(0);
         expect(await getPublication(workId)).toBeNull();
+
+        // Built ahead of time: publishing releases exactly those files.
+        vi.stubEnv("HEAVY_WORK", "github");
+        expect(await publishWork(workId, { by: "uji" })).toMatchObject({ ok: false, error: "building" });
+        expect(await q(`select kind, status from jobs where work_id = $1`, [workId])).toEqual([{ kind: "build", status: "queued" }]);
+        await buildDraft(workId);
+        expect(bucket.size).toBe(2);
+        expect(await getPublication(workId)).toBeNull(); // still waiting for an admin
+        expect((await publishWork(workId, { by: "uji" })).ok).toBe(true);
+        expect((await read(workId, "epub")).equals(epub)).toBe(true);
+        expect(bucket.size).toBe(2);
+        // A draft from before the latest check is never released.
+        await buildDraft(workId);
+        await runQaForWork(workId);
+        await q(`update audit_samples set status = 'passed' where work_id = $1`, [workId]);
+        expect(await publishWork(workId, { by: "uji" })).toMatchObject({ ok: false, error: "building" });
+        vi.stubEnv("HEAVY_WORK", "");
+        await unpublishWork(workId, "uji");
+        bucket.clear();
 
         expect((await publishWork(workId, { by: "uji" })).ok).toBe(true);
         broken = "DELETE";

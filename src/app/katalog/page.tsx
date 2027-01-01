@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import type { Metadata } from "next";
 import { getGenreCounts, searchCatalogue } from "@/lib/catalogue";
 import { CatalogueList } from "@/components/CatalogueList";

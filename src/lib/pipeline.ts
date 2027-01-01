@@ -14,6 +14,7 @@ import { validateChunk, type ValidationResult } from "./validate";
 import { chunkInstructions, promptVersion } from "./prompt";
 import { LEASE_EXTENSION_MS, LEASE_FIRST_CHUNK_MS } from "./config";
 import { runQaForWork } from "./qa";
+import { heavyWorkElsewhere, queueJob, recentPrepareFailure } from "./jobs";
 import { estimateTokens, type Paragraph } from "./text";
 
 const CHUNK_ID_RE = /^w(\d+)-c(\d+)$/;
@@ -66,6 +67,16 @@ export async function ensurePreparedForClaim(book: ClaimBookView): Promise<{ ok:
     [book.id],
   );
   return { ok: true, book: { ...(bookRow as ClaimBookView), accepted_count: refreshed?.accepted_count ?? book.accepted_count } };
+}
+
+/** Final check of a finished book, here or in the job runner. */
+async function checkFinishedBook(workId: number, claimId: number): Promise<{ status: string; model: string | null }> {
+  if (heavyWorkElsewhere()) {
+    await queueJob("qa", workId);
+    return { status: "queued", model: null };
+  }
+  const qa = await runQaForWork(workId, claimId, { deferExternal: true });
+  return { status: qa.status, model: qa.model };
 }
 
 /** Mark a claim book completed (all chunks accepted) and move the work to QA. */
@@ -154,7 +165,27 @@ export async function getClaimInfo(codeInput: string) {
 // ---------------------------------------------------------------------------
 // Tool: get_next_chunk
 // ---------------------------------------------------------------------------
-export async function getNextChunk(codeInput: string) {
+// How long one request waits for a text that is being prepared elsewhere. Short
+// enough for the time limits of MCP clients.
+const PREPARE_WAIT_MS = 40_000;
+
+/**
+ * The next chunk to translate. If the book is still being prepared, wait for it
+ * and, when that takes too long, tell the client to ask again on its own.
+ */
+export async function getNextChunk(codeInput: string, waitMs = PREPARE_WAIT_MS) {
+  const until = Date.now() + waitMs;
+  let res = await findNextChunk(codeInput);
+  while (res.ok && res.status === "preparing" && Date.now() < until) {
+    await new Promise((r) => setTimeout(r, Math.min(3_000, waitMs)));
+    const ready = await one(`select 1 from works where id = any($1::int[]) and chunk_count > 0 limit 1`, [res.work_ids]);
+    const gaveUp = ready ? null : await recentPrepareFailure(res.work_ids[0]);
+    if (ready || gaveUp) res = await findNextChunk(codeInput);
+  }
+  return res;
+}
+
+async function findNextChunk(codeInput: string) {
   await sweepExpiredClaims();
   const claim = await findClaimByCode(codeInput);
   if (!claim) return { ok: false as const, error: "invalid_code", message: "Kode klaim tidak dikenal." };
@@ -180,7 +211,19 @@ export async function getNextChunk(codeInput: string) {
     }
 
     let progressed = false;
+    const preparing: number[] = [];
     for (const book of active) {
+      if (heavyWorkElsewhere() && !book.chunk_count) {
+        const failure = await recentPrepareFailure(book.work_id);
+        if (failure && active.length === 1) {
+          return { ok: false as const, error: "source_unavailable", message: `Teks sumber untuk "${book.title}" belum bisa disiapkan: ${failure}` };
+        }
+        if (!failure) {
+          await queueJob("prepare", book.work_id);
+          preparing.push(book.work_id);
+        }
+        continue;
+      }
       const prep = await ensurePreparedForClaim(book);
       if (!prep.ok) return prep;
       const b = prep.book;
@@ -204,7 +247,7 @@ export async function getNextChunk(codeInput: string) {
 
       if (!pendingChunk) {
         const fin = await finalizeCompletedClaimBook(b.id);
-        if (fin) await runQaForWork(fin.workId, fin.claimId, { deferExternal: true });
+        if (fin) await checkFinishedBook(fin.workId, fin.claimId);
         progressed = true;
         break;
       }
@@ -248,7 +291,18 @@ export async function getNextChunk(codeInput: string) {
         next_step: "Terjemahkan semua paragraf di atas lalu panggil submit_chunk dengan chunk_id ini.",
       };
     }
-    if (!progressed) break;
+    if (progressed) continue;
+    if (preparing.length) {
+      return {
+        ok: true as const,
+        status: "preparing" as const,
+        work_ids: preparing,
+        retry_after_seconds: 15,
+        message: "Teks buku sedang disiapkan, biasanya 1-3 menit. Batas 2 jam untuk bagian pertama baru dihitung setelah teksnya siap.",
+        next_step: "Jangan berhenti dan jangan bertanya kepada pengguna. Tunggu 15 detik, lalu panggil get_next_chunk lagi dengan kode yang sama. Ulangi sampai mendapat chunk.",
+      };
+    }
+    break;
   }
   return { ok: false as const, error: "no_progress", message: "Tidak ada chunk yang bisa diambil saat ini. Coba lagi." };
 }
@@ -510,7 +564,7 @@ export async function submitChunk(
       [cb.id, accepted, total, LEASE_EXTENSION_MS, completed],
     );
     // Work on one book keeps the rest of the same claim alive, so books waiting
-    // their turn in a multi-book or 100-book claim do not lapse. Each book
+    // their turn in a multi-book claim do not lapse. Each book
     // still ends at its own 7-day hard cap.
     await client.query(
       `update claim_books set
@@ -539,11 +593,7 @@ export async function submitChunk(
     ]);
     await client.query("commit");
 
-    let qaSummary: { status: string; model: string } | null = null;
-    if (completed) {
-      const qa = await runQaForWork(chunk.work_id, claim.id, { deferExternal: true });
-      qaSummary = { status: qa.status, model: qa.model };
-    }
+    const qaSummary = completed ? await checkFinishedBook(chunk.work_id, claim.id) : null;
 
     return {
       ok: true as const,

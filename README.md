@@ -50,6 +50,7 @@ Perintah data lain:
 
 - `bun run db:backup`: cadangan semua tabel ke `data/backups/` (hanya membaca, aman kapan saja)
 - `bun scripts/db-backup.ts --restore <file>`: pulihkan ke database kosong
+- `bun run jobs`: kerjakan antrean pekerjaan berat (siapkan teks, periksa, buat EPUB/PDF) kalau `HEAVY_WORK=github`
 - `bun run db:compare`: jumlah baris dan hash tiap tabel, untuk membandingkan dua database
 - Pindah ke Supabase, Cloudflare R2, dan Workers: [docs/supabase-r2.md](docs/supabase-r2.md)
 - `bun run curation`: terapkan daftar buku pilihan, ringkasan, dan tahun terbit dari `src/lib/curation.ts`

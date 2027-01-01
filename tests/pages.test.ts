@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { servePage } from "../cloudflare/pages";
+
+function setup() {
+  const store = new Map<string, { bytes: ArrayBuffer; uploaded: Date; customMetadata: Record<string, string> }>();
+  const env = {
+    CF_VERSION: { id: "a" },
+    BOOKS: {
+      get: async (k: string) => {
+        const o = store.get(k);
+        return o ? { body: new Response(o.bytes).body!, uploaded: o.uploaded, customMetadata: o.customMetadata } : null;
+      },
+      put: async (k: string, bytes: ArrayBuffer, o: { customMetadata: Record<string, string> }) => void store.set(k, { bytes, uploaded: new Date(), ...o }),
+    },
+  };
+  const pending: Promise<unknown>[] = [];
+  const seen: Request[] = [];
+  const app = { status: 200, text: "satu" };
+  const get = async (path: string, headers: Record<string, string> = {}) => {
+    const res = await servePage(new Request(`https://situs.test${path}`, { headers }), env, { waitUntil: (p) => void pending.push(p) }, async (r) => {
+      seen.push(r);
+      return new Response(app.text, { status: app.status, headers: { "content-type": "text/html" } });
+    });
+    const text = res && (await res.text());
+    await Promise.all(pending.splice(0));
+    return text;
+  };
+  return { store, env, seen, app, get };
+}
+
+describe("saved pages", () => {
+  it("renders once without the visitor's cookies, then hands out the copy", async () => {
+    const t = setup();
+    expect(await t.get("/", { cookie: "gb_admin=rahasia" })).toBe("satu");
+    expect(t.seen[0].headers.get("cookie")).toBeNull();
+    t.app.text = "dua";
+    expect(await t.get("/")).toBe("satu");
+    expect(t.seen).toHaveLength(1);
+  });
+
+  it("serves an old copy while refreshing, and keeps it when the refresh fails", async () => {
+    const t = setup();
+    await t.get("/katalog");
+    t.store.get("halaman/katalog")!.uploaded = new Date(Date.now() - 6 * 60_000);
+    t.app.status = 500;
+    expect(await t.get("/katalog")).toBe("satu");
+    expect(await t.get("/katalog")).toBe("satu");
+    Object.assign(t.app, { status: 200, text: "dua" });
+    expect(await t.get("/katalog")).toBe("satu");
+    expect(await t.get("/katalog")).toBe("dua");
+  });
+
+  it("ignores copies from another deploy and never saves an error", async () => {
+    const t = setup();
+    await t.get("/faq");
+    t.env.CF_VERSION.id = "b";
+    Object.assign(t.app, { status: 500, text: "galat" });
+    expect(await t.get("/faq")).toBe("galat");
+    Object.assign(t.app, { status: 200, text: "baru" });
+    expect(await t.get("/faq")).toBe("baru");
+  });
+
+  it("leaves admin, API calls and personal links to the app", async () => {
+    const t = setup();
+    for (const p of ["/admin", "/api/search?q=a", "/patungan?buku=1", "/api/download/x/epub"]) expect(await t.get(p)).toBeNull();
+  });
+});

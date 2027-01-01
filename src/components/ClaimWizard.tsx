@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { CopyButton } from "./CopyButton";
 import { MAX_BOOKS_PER_CLAIM } from "@/lib/limits";
 

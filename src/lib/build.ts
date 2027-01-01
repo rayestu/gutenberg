@@ -9,6 +9,7 @@ import { computeCreditSnapshot, type CreditSnapshot } from "./credit";
 import { sha256Hex } from "./hash";
 import { deleteFiles, getFile, putFile, r2Enabled } from "./storage";
 import { APP_NAME, CREDIT_PREFIX, LICENCE_CODE, LICENCE_NAME, LICENCE_URL, QA_LOCAL_MODEL } from "./config";
+import { heavyWorkElsewhere, queueJob } from "./jobs";
 
 /** Fixed timestamp so repeated builds of the same content are byte-identical. */
 const FIXED_DATE = new Date(Date.UTC(2020, 0, 1, 0, 0, 0));
@@ -519,34 +520,66 @@ export async function evaluatePublishGate(workId: number): Promise<PublishGateRe
   };
 }
 
-async function buildAndStore(
-  book: BookData,
-  credit: CreditSnapshot,
-  meta: { version: number; publishedBy: string; notes: string | null; override: boolean },
-): Promise<{ buildHash: string; epub: Buffer; pdf: Buffer; epubFilename: string; pdfFilename: string }> {
+interface BuiltFiles {
+  buildHash: string;
+  epubFilename: string;
+  pdfFilename: string;
+  epubBytes: number;
+  pdfBytes: number;
+  /** In the database when R2 is not set up, otherwise null. */
+  epub: Buffer | null;
+  pdf: Buffer | null;
+  epubKey: string | null;
+  pdfKey: string | null;
+  credit: Record<string, unknown>;
+  promptVersions: string[];
+}
+
+/** Build both files and, with R2, upload them under new keys. */
+async function buildFiles(book: BookData, credit: CreditSnapshot, label: string): Promise<BuiltFiles> {
   const buildHash = computeBuildHash(book, credit);
   const epub = await buildEpub(book, credit, buildHash);
   const pdf = await buildPdf(book, credit);
-  const slug = book.work.slug;
-  const epubFilename = `${slug}.epub`;
-  const pdfFilename = `${slug}.pdf`;
-  const snapshot = {
-    ...JSON.parse(creditMeta(credit)),
-    gate_override: meta.override,
-    notes: meta.notes,
-    built_with: "gb-build-v1",
-  };
-  // New files go up under new keys first, so readers of the current edition
-  // never see a gap and a failed upload changes nothing.
-  const old = await one<{ epub_key: string | null; pdf_key: string | null }>(`select epub_key, pdf_key from publications where work_id = $1`, [book.work.id]);
+  const epubFilename = `${book.work.slug}.epub`;
+  const pdfFilename = `${book.work.slug}.pdf`;
   const inR2 = r2Enabled();
-  const prefix = `books/${book.work.id}/v${meta.version}-${randomUUID().slice(0, 8)}`;
+  const prefix = `books/${book.work.id}/${label}-${randomUUID().slice(0, 8)}`;
   const epubKey = inR2 ? `${prefix}/${epubFilename}` : null;
   const pdfKey = inR2 ? `${prefix}/${pdfFilename}` : null;
   try {
     if (epubKey) await putFile(epubKey, epub, "application/epub+zip");
     if (pdfKey) await putFile(pdfKey, pdf, "application/pdf");
-    await q(
+  } catch (err) {
+    await deleteFiles([epubKey, pdfKey]);
+    throw err;
+  }
+  return {
+    buildHash,
+    epubFilename,
+    pdfFilename,
+    epubBytes: epub.length,
+    pdfBytes: pdf.length,
+    epub: inR2 ? null : epub,
+    pdf: inR2 ? null : pdf,
+    epubKey,
+    pdfKey,
+    credit: JSON.parse(creditMeta(credit)),
+    promptVersions: credit.prompt_versions,
+  };
+}
+
+/**
+ * Make built files the public edition. Readers of the current edition never see
+ * a gap: its files go only after the new ones are in place.
+ */
+async function storeEdition(
+  workId: number,
+  files: BuiltFiles,
+  meta: { version: number; publishedBy: string; notes: string | null; override: boolean },
+): Promise<void> {
+  const old = await one<{ epub_key: string | null; pdf_key: string | null }>(`select epub_key, pdf_key from publications where work_id = $1`, [workId]);
+  const snapshot = { ...files.credit, gate_override: meta.override, notes: meta.notes, built_with: "gb-build-v1" };
+  await q(
     `insert into publications(work_id, version, build_hash, epub, pdf, epub_filename, pdf_filename, credit_snapshot, prompt_versions, licence, published_at, published_by, notes, epub_key, pdf_key, epub_bytes, pdf_bytes)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now(), $11, $12, $13, $14, $15, $16)
      on conflict (work_id) do update set
@@ -567,30 +600,84 @@ async function buildAndStore(
        epub_bytes = excluded.epub_bytes,
        pdf_bytes = excluded.pdf_bytes`,
     [
-      book.work.id,
+      workId,
       meta.version,
-      buildHash,
-      inR2 ? null : epub,
-      inR2 ? null : pdf,
-      epubFilename,
-      pdfFilename,
+      files.buildHash,
+      files.epub,
+      files.pdf,
+      files.epubFilename,
+      files.pdfFilename,
       JSON.stringify(snapshot),
-      credit.prompt_versions,
+      files.promptVersions,
       LICENCE_CODE,
       meta.publishedBy,
       meta.notes,
-      epubKey,
-      pdfKey,
-      epub.length,
-      pdf.length,
+      files.epubKey,
+      files.pdfKey,
+      files.epubBytes,
+      files.pdfBytes,
     ],
-    );
+  );
+  if (old) await deleteFiles([old.epub_key, old.pdf_key]);
+}
+
+async function buildAndStore(
+  book: BookData,
+  credit: CreditSnapshot,
+  meta: { version: number; publishedBy: string; notes: string | null; override: boolean },
+): Promise<BuiltFiles> {
+  const files = await buildFiles(book, credit, `v${meta.version}`);
+  try {
+    await storeEdition(book.work.id, files, meta);
   } catch (err) {
-    await deleteFiles([epubKey, pdfKey]);
+    await deleteFiles([files.epubKey, files.pdfKey]);
     throw err;
   }
-  if (old) await deleteFiles([old.epub_key, old.pdf_key]);
-  return { buildHash, epub, pdf, epubFilename, pdfFilename };
+  return files;
+}
+
+/**
+ * Build a finished book ahead of time, so publishing only has to release the
+ * files. Needs R2. A later check (qa_run) makes the draft stale.
+ */
+export async function buildDraft(workId: number): Promise<void> {
+  if (!r2Enabled()) throw new Error("Membuat berkas lebih dulu memerlukan R2.");
+  const qa = await one<{ id: number }>(`select id from qa_runs where work_id = $1 order by id desc limit 1`, [workId]);
+  const book = await getAssembledBook(workId);
+  if (!qa || !book || book.missingChunks.length) throw new Error("Buku belum selesai diterjemahkan atau diperiksa.");
+  const files = await buildFiles(book, await computeCreditSnapshot(workId), "draf");
+  try {
+    const old = await one<{ epub_key: string; pdf_key: string }>(`select epub_key, pdf_key from book_drafts where work_id = $1`, [workId]);
+    await q(
+      `insert into book_drafts(work_id, qa_run_id, build_hash, epub_key, pdf_key, epub_bytes, pdf_bytes, epub_filename, pdf_filename, credit_snapshot, prompt_versions)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       on conflict (work_id) do update set
+         qa_run_id = excluded.qa_run_id, build_hash = excluded.build_hash, epub_key = excluded.epub_key, pdf_key = excluded.pdf_key,
+         epub_bytes = excluded.epub_bytes, pdf_bytes = excluded.pdf_bytes, epub_filename = excluded.epub_filename, pdf_filename = excluded.pdf_filename,
+         credit_snapshot = excluded.credit_snapshot, prompt_versions = excluded.prompt_versions, created_at = now()`,
+      [workId, qa.id, files.buildHash, files.epubKey, files.pdfKey, files.epubBytes, files.pdfBytes, files.epubFilename, files.pdfFilename, JSON.stringify(files.credit), files.promptVersions],
+    );
+    if (old) await deleteFiles([old.epub_key, old.pdf_key]);
+  } catch (err) {
+    await deleteFiles([files.epubKey, files.pdfKey]);
+    throw err;
+  }
+}
+
+/** Take the prepared files of a book, if they belong to its latest check. */
+async function takeDraft(workId: number): Promise<BuiltFiles | null> {
+  const d = await one<{
+    build_hash: string; epub_key: string; pdf_key: string; epub_bytes: number; pdf_bytes: number;
+    epub_filename: string; pdf_filename: string; credit_snapshot: Record<string, unknown>; prompt_versions: string[];
+  }>(
+    `delete from book_drafts where work_id = $1 and qa_run_id = (select max(id) from qa_runs where work_id = $1) returning *`,
+    [workId],
+  );
+  if (!d) return null;
+  return {
+    buildHash: d.build_hash, epubFilename: d.epub_filename, pdfFilename: d.pdf_filename, epubBytes: d.epub_bytes, pdfBytes: d.pdf_bytes,
+    epub: null, pdf: null, epubKey: d.epub_key, pdfKey: d.pdf_key, credit: d.credit_snapshot, promptVersions: d.prompt_versions,
+  };
 }
 
 export type PublishResult =
@@ -612,17 +699,25 @@ export async function publishWork(
   if (!gate.allChunksAccepted) {
     return { ok: false, error: "incomplete", reasons: ["Buku belum selesai diterjemahkan; override pun tidak cukup."] };
   }
-  const book = await getAssembledBook(workId);
-  if (!book) return { ok: false, error: "not_found", reasons: ["Buku tidak ditemukan."] };
-  const credit = await computeCreditSnapshot(workId);
   const prev = await one<{ version: number }>(`select version from publications where work_id = $1`, [workId]);
   const version = (prev?.version ?? 0) + 1;
-  const built = await buildAndStore(book, credit, {
-    version,
-    publishedBy: opts.by,
-    notes: opts.notes ?? null,
-    override: override && !gate.ok,
-  });
+  const meta = { version, publishedBy: opts.by, notes: opts.notes ?? null, override: override && !gate.ok };
+  let built = await takeDraft(workId);
+  if (built) {
+    try {
+      await storeEdition(workId, built, meta);
+    } catch (err) {
+      await deleteFiles([built.epubKey, built.pdfKey]);
+      throw err;
+    }
+  } else if (heavyWorkElsewhere()) {
+    await queueJob("build", workId);
+    return { ok: false, error: "building", reasons: ["Berkas EPUB/PDF sedang dibuat. Coba terbitkan lagi beberapa menit lagi."] };
+  } else {
+    const book = await getAssembledBook(workId);
+    if (!book) return { ok: false, error: "not_found", reasons: ["Buku tidak ditemukan."] };
+    built = await buildAndStore(book, await computeCreditSnapshot(workId), meta);
+  }
   await q(`update works set status = 'published', updated_at = now() where id = $1`, [workId]);
   await q(`insert into work_events(work_id, type, data) values ($1,'published',$2)`, [
     workId,
@@ -633,10 +728,10 @@ export async function publishWork(
       override: override && !gate.ok,
       notes: opts.notes ?? null,
       gate_reasons: gate.reasons,
-      credit_line: credit.credit_line,
+      credit_line: built.credit.credit_line ?? null,
     }),
   ]);
-  return { ok: true, buildHash: built.buildHash, version, override: override && !gate.ok, bytes: { epub: built.epub.length, pdf: built.pdf.length } };
+  return { ok: true, buildHash: built.buildHash, version, override: override && !gate.ok, bytes: { epub: built.epubBytes, pdf: built.pdfBytes } };
 }
 
 export async function rebuildPublication(workId: number, by: string): Promise<PublishResult> {
@@ -649,7 +744,7 @@ export async function rebuildPublication(workId: number, by: string): Promise<Pu
   const version = existing.version + 1;
   const built = await buildAndStore(book, credit, { version, publishedBy: by, notes: existing.notes, override: false });
   await q(`insert into work_events(work_id, type, data) values ($1,'rebuilt',$2)`, [workId, JSON.stringify({ version, build_hash: built.buildHash, by })]);
-  return { ok: true, buildHash: built.buildHash, version, override: false, bytes: { epub: built.epub.length, pdf: built.pdf.length } };
+  return { ok: true, buildHash: built.buildHash, version, override: false, bytes: { epub: built.epubBytes, pdf: built.pdfBytes } };
 }
 
 export async function unpublishWork(workId: number, by: string, reason?: string): Promise<{ ok: boolean; filesLeft: string[] }> {

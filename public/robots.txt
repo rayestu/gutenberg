@@ -1,0 +1,6 @@
+# Filters and sorting make endless copies of the same list.
+User-agent: *
+Disallow: /katalog?
+Disallow: /patungan?
+Disallow: /api/
+Disallow: /admin

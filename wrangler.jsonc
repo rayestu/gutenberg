@@ -9,9 +9,11 @@
   // Create with: wrangler hyperdrive create … --caching-disabled, then paste the id. See docs/supabase-r2.md.
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "ISI_ID_HYPERDRIVE" }],
   "r2_buckets": [{ "binding": "BOOKS", "bucket_name": "buku-klasik-gratis" }],
-  // One waiting book per run. Runs are capped at 15 minutes, so they never overlap.
-  "triggers": { "crons": ["*/20 * * * *"] },
+  // Ties saved pages to the deploy they came from.
+  "version_metadata": { "binding": "CF_VERSION" },
   "observability": { "enabled": true },
-  // Public values only. Secrets: wrangler secret put ADMIN_PASSWORD, QA_API_KEY, …
-  "vars": { "APP_URL": "https://GANTI-DENGAN-ALAMAT-SITUS", "ADMIN_USERNAME": "admin" }
+  // HEAVY_WORK=github: preparing, checking and building books runs in GitHub Actions
+  // (.github/workflows/pekerjaan.yml) because the free plan allows 10 ms of CPU.
+  // Public values only. Secrets: wrangler secret put ADMIN_PASSWORD, GITHUB_JOBS_TOKEN
+  "vars": { "APP_URL": "https://GANTI-DENGAN-ALAMAT-SITUS", "ADMIN_USERNAME": "admin", "HEAVY_WORK": "github" }
 }

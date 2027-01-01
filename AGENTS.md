@@ -9,6 +9,7 @@ Kamu membantu seorang kontributor menerjemahkan buku klasik domain publik dari P
    ```bash
    bun pack/klaim.ts next --code GB-XXXX-XXXX-XXXX
    ```
+   Kalau teks buku masih disiapkan, perintah ini menunggu sendiri (biasanya 1-3 menit). Jangan hentikan dan jangan bertanya kepada kontributor.
    Kode klaim adalah rahasia: perintah ini menyimpannya di `submissions/<slug-buku>/.klaim` (diabaikan git). Jangan pernah menulisnya di file lain, commit, atau PR.
    Perintah ini juga menulis dua file di `submissions/<slug-buku>/`:
    - `<chunk_id>.source.json` — teks sumber, glosarium, instruksi. **Jangan pernah mengubah file ini.**

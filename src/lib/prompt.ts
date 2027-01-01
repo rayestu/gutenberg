@@ -61,6 +61,7 @@ export function claimPrompt(opts: {
     `Kode klaim: ${claimCode}`,
     `Nama di kredit: ${supporterName}`,
     "Mulai dengan memanggil get_next_chunk, terjemahkan tiap paragraf sesuai instruksi server, lalu submit_chunk. Ulangi sampai selesai.",
+    "Kalau server menjawab status \"preparing\", tunggu 15 detik lalu panggil get_next_chunk lagi sendiri, tanpa bertanya kepadaku.",
   ].join("\n");
 }
 

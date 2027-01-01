@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClaim, type ClaimMode } from "@/lib/claims";
 import { getOrCreateContributor, validateSupporterName } from "@/lib/auth";
 import { clientIp, sharedRateLimit } from "@/lib/ratelimit";
+import { heavyWorkElsewhere, queuePrepare } from "@/lib/jobs";
 import { claimPrompt } from "@/lib/prompt";
 
 export const runtime = "nodejs";
@@ -54,6 +55,8 @@ export async function POST(req: NextRequest) {
       acceptLicence: true,
     });
     if (res.ok) {
+      // Start on the texts now, so they are usually ready when the assistant asks.
+      if (heavyWorkElsewhere()) await queuePrepare(workIds);
       const prompt = claimPrompt({
         claimCode: res.code,
         bookTitles: res.books.map((b) => b.title),

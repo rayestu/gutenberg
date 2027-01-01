@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import type { WorkCard } from "@/lib/catalogue";
 import { BookCover } from "@/components/BookCover";
 import { estimateWork, formatNumber, relativeDuration } from "@/lib/format";

@@ -7,6 +7,7 @@ import { adminLogin, adminLogout, requireAdmin } from "@/lib/auth";
 import { q, tx } from "@/lib/db";
 import { clientIp, sharedRateLimit } from "@/lib/ratelimit";
 import { runQaForWork } from "@/lib/qa";
+import { heavyWorkElsewhere, queueJob } from "@/lib/jobs";
 import { publishWork, rebuildPublication, unpublishWork } from "@/lib/build";
 import { revokeClaim } from "@/lib/claims";
 
@@ -45,13 +46,21 @@ export async function logoutAction() {
 export async function runQaAction(fd: FormData) {
   const admin = await requireAdmin();
   const workId = n(fd, "workId");
+  let msg: string;
   try {
-    const res = await runQaForWork(workId);
+    if (heavyWorkElsewhere()) {
+      await queueJob("qa", workId);
+      msg = "QA diantrekan. Hasilnya muncul di sini dalam beberapa menit.";
+    } else {
+      const res = await runQaForWork(workId);
+      msg = `QA selesai: status ${res.status} (model ${res.model}).`;
+    }
     await q(`insert into work_events(work_id, type, data) values ($1,'qa_rerun',$2)`, [workId, JSON.stringify({ by: admin.display_name })]);
-    back(`QA selesai: status ${res.status} (model ${res.model}).`);
   } catch (err) {
-    back(`QA gagal: ${err instanceof Error ? err.message : String(err)}`);
+    msg = `QA gagal: ${err instanceof Error ? err.message : String(err)}`;
   }
+  // redirect() works by throwing, so it must stay outside the try.
+  back(msg);
 }
 
 export async function publishAction(fd: FormData) {
@@ -69,6 +78,10 @@ export async function publishAction(fd: FormData) {
 export async function rebuildAction(fd: FormData) {
   const admin = await requireAdmin();
   const workId = n(fd, "workId");
+  if (heavyWorkElsewhere()) {
+    await queueJob("rebuild", workId);
+    back("Pembangunan ulang diantrekan. Edisi baru menggantikan yang lama dalam beberapa menit.");
+  }
   const res = await rebuildPublication(workId, `admin:${admin.display_name}`);
   if (res.ok) back(`Edisi dibangun ulang (versi ${res.version}, hash ${res.buildHash.slice(0, 12)}).`);
   back(`Gagal membangun ulang: ${res.reasons.join(" ") || res.error}`);

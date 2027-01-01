@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { getGenreCounts, getStats, listCuratedQueue, listPublished } from "@/lib/catalogue";
 import { BookRow, ProgressBar, StatusBadge } from "@/components/BookBits";
 import { BookCover } from "@/components/BookCover";

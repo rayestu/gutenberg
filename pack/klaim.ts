@@ -131,8 +131,14 @@ async function cmdNext() {
   const code = arg("code");
   if (!code) throw new Error("Wajib: --code GB-XXXX-XXXX-XXXX");
   const server = arg("server", DEFAULT_SERVER);
-  const res = await callTool(server, "get_next_chunk", { claim_code: code });
-  const data = res.payload;
+  let data = (await callTool(server, "get_next_chunk", { claim_code: code })).payload;
+  const started = Date.now();
+  while (data.ok && data.status === "preparing") {
+    if (Date.now() - started > 30 * 60_000) throw new Error("Teks buku belum siap setelah 30 menit. Jalankan perintah yang sama lagi nanti; batas waktumu belum berjalan.");
+    console.log("Menyiapkan buku… biasanya 1-3 menit. Tidak perlu melakukan apa-apa.");
+    await new Promise((r) => setTimeout(r, (Number(data.retry_after_seconds) || 15) * 1000));
+    data = (await callTool(server, "get_next_chunk", { claim_code: code })).payload;
+  }
   if (!data.ok) throw new Error(`get_next_chunk gagal: ${data.message ?? JSON.stringify(data)}`);
   if (data.status === "done") {
     console.log("Semua chunk dalam klaim ini sudah selesai diterjemahkan. Jalankan: bun pack/klaim.ts progress --code " + code);
@@ -217,7 +223,7 @@ async function cmdSubmit() {
   const data = res.payload;
   if (data.ok) {
     console.log(`DITERIMA ${data.chunk_id} (duplikat=${Boolean(data.duplicate)}, progres ${data.progress?.done ?? "?"}/${data.progress?.total ?? "?"}).`);
-    if (data.qa) console.log(`QA buku: ${data.qa.status} (${data.qa.model})`);
+    if (data.qa) console.log(data.qa.model ? `QA buku: ${data.qa.status} (${data.qa.model})` : "Buku sedang diperiksa otomatis. Kamu tidak perlu menunggu.");
     console.log(data.next_step ?? "Panggil get_next_chunk untuk chunk berikutnya.");
   } else {
     console.log(`DITOLAK: ${data.message ?? JSON.stringify(data)}`);

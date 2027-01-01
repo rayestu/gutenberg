@@ -31,7 +31,7 @@ Karakter khusus di kata sandi harus ditulis dalam bentuk URL, misalnya `@` menja
 ## 2. Cloudflare R2
 
 1. Buat bucket `buku-klasik-gratis`. Biarkan privat: jangan nyalakan akses publik.
-2. Buat API token dengan izin **Object Read & Write**, khusus untuk bucket itu. Workers tidak memerlukannya karena memakai binding `BOOKS`.
+2. Buat API token dengan izin **Object Read & Write**, khusus untuk bucket itu. Dipakai GitHub Actions dan skrip; situs di Workers memakai binding `BOOKS`.
 
 ```
 R2_ACCOUNT_ID=
@@ -74,9 +74,37 @@ Lakukan saat tidak ada buku yang sedang diterjemahkan. Perintah dengan `DATABASE
 
 Untuk kembali, pasang lagi `DATABASE_URL` lama. Data yang masuk setelah perpindahan tidak ikut kembali.
 
-## 4. Cloudflare Workers
+## 4. Cloudflare Workers (paket gratis)
 
-Perlu paket **Workers Paid**. Paket gratis membatasi CPU 10 ms per permintaan, sedangkan membangun EPUB dan PDF novel panjang memakai beberapa detik.
+Paket gratis memberi 100.000 permintaan per hari, 100.000 kueri database per hari lewat Hyperdrive, dan CPU 10 ms per permintaan. Kalau salah satu batas harian habis, situs menampilkan galat sampai pukul 07.00 WIB. Karena itu:
+
+- Beranda, katalog, halaman klaim, dan FAQ disajikan dari salinan di R2 yang diperbarui paling cepat tiap 5 menit.
+- Menyiapkan teks buku, memeriksa buku yang selesai, dan membuat EPUB/PDF dijalankan GitHub Actions (`pekerjaan.yml`). Situs memicunya otomatis, dan jadwal tiap 30 menit menangkap yang terlewat.
+
+### GitHub
+
+Branch ini harus sudah ada di `main`. Di **Settings → Secrets and variables → Actions** isi:
+
+| Jenis | Nama |
+|---|---|
+| Secret | `DATABASE_URL` (session mode, port 5432), `DATABASE_SSL_CA` (isi sertifikat) |
+| Secret | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` |
+| Secret, kalau memakai QA AI | `QA_API_BASE`, `QA_API_KEY` |
+| Variable | `JOBS_ENABLED` = `true`; kalau memakai QA AI juga `QA_MODEL` dan `AUDIT_MODEL` |
+
+Lalu buat fine-grained token khusus repo ini dengan izin **Actions: Read and write**. Token itu dipakai situs untuk memicu pekerjaan (langkah 5 di bawah). Catat tanggal kedaluwarsanya: setelah itu pekerjaan hanya berjalan sesuai jadwal. Log workflow repo publik bisa dibaca siapa saja, jadi jangan menambahkan keluaran yang memuat data rahasia.
+
+GitHub mematikan jadwal di repo publik yang 60 hari tanpa aktivitas. Nyalakan lagi di tab **Actions**.
+
+### Siapkan 100 buku pilihan
+
+Supaya kontributor tidak menunggu, siapkan teksnya lebih dulu:
+
+```bash
+bun run sources
+```
+
+### Cloudflare
 
 1. Masuk: `bunx wrangler login`.
 2. Unggah sertifikat CA Supabase, lalu aktifkan untuk Hyperdrive. Perintah kedua memakai ID dari perintah pertama:
@@ -96,10 +124,14 @@ Perlu paket **Workers Paid**. Paket gratis membatasi CPU 10 ms per permintaan, s
    ```
 
 4. Di `wrangler.jsonc`, isi ID Hyperdrive dan `APP_URL`.
-5. Simpan rahasia di Cloudflare. Untuk QA AI, lakukan hal yang sama dengan `QA_API_KEY`; nilai lain seperti `QA_MODEL` masuk ke `vars`.
+5. Simpan rahasia di Cloudflare:
 
    ```bash
    bunx wrangler secret put ADMIN_PASSWORD
+   ```
+
+   ```bash
+   bunx wrangler secret put GITHUB_JOBS_TOKEN
    ```
 
 6. Terbitkan dari folder **tanpa** `.env.local`, misalnya clone baru. Isi berkas `.env*` ikut masuk ke dalam Worker:
@@ -108,7 +140,17 @@ Perlu paket **Workers Paid**. Paket gratis membatasi CPU 10 ms per permintaan, s
    bun run cf:deploy
    ```
 
-Setiap 20 menit, Worker menjalankan QA AI untuk satu buku yang menunggu. Satu kali jalan dibatasi 15 menit. Buku yang tiga kali terputus dilewati; jalankan dari komputer sendiri dengan `bun run qa --work <id>`.
+7. Buka **Metrics** di dashboard Worker dan pastikan `Exceeded CPU limit` tetap nol atau sangat jarang.
+
+Pakai domain sendiri kalau ada: halaman buku dan hasil filter katalog hanya disimpan di cache Cloudflare pada domain sendiri, tidak di `workers.dev`.
+
+### Setelah buku selesai diterjemahkan
+
+Pemeriksaan dan pembuatan EPUB/PDF berjalan sendiri. Di `/admin`, buku itu akan berstatus "Sudah jadi" dan terbit setelah kamu klik **Terbitkan**. Pekerjaan yang gagal tiga kali ditampilkan di sana juga.
+
+### Kalau pindah ke paket berbayar
+
+Hapus `HEAVY_WORK` dari `wrangler.jsonc` untuk menjalankan semuanya di dalam Worker. QA AI tetap lebih aman dijalankan dengan `bun run jobs`, karena Worker menghentikan pekerjaan latar setelah 30 detik.
 
 Uji di komputer sendiri dengan runtime Workers: salin nilai yang diperlukan ke `.dev.vars`, lalu:
 

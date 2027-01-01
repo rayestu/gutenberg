@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { getAdminUser } from "@/lib/auth";
@@ -169,7 +169,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
   const qaDetails = await Promise.all(
     qaWorks.map(async (w) => {
-      const [gate, qaRun, samples] = await Promise.all([
+      const [files, gate, qaRun, samples] = await Promise.all([
+        one<{ draft: boolean; job: string | null; failed: string | null }>(
+          `select exists (select 1 from book_drafts where work_id = $1 and qa_run_id = (select max(id) from qa_runs where work_id = $1)) as draft,
+                  (select kind from jobs where work_id = $1 and status in ('queued', 'running') order by id desc limit 1) as job,
+                  (select kind || ': ' || coalesce(error, '') from (select * from jobs where work_id = $1 order by id desc limit 1) j where status = 'failed') as failed`,
+          [w.id],
+        ),
         evaluatePublishGate(w.id),
         one<{ id: number; status: string; model: string; created_at: string; report: any }>(
           `select id, status, model, created_at, report from qa_runs where work_id = $1 order by id desc limit 1`,
@@ -183,7 +189,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           [w.id],
         ),
       ]);
-      return { w, gate, qaRun, samples };
+      return { w, gate, qaRun, samples, files };
     }),
   );
 
@@ -317,7 +323,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         {qaDetails.length === 0 ? (
           <div className="panel soft"><p className="mb0">Tidak ada buku di antrean QA saat ini.</p></div>
         ) : (
-          qaDetails.map(({ w, gate, qaRun, samples }) => (
+          qaDetails.map(({ w, gate, qaRun, samples, files }) => (
             <div className="panel" key={w.id} style={{ marginBottom: 16 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 <div>
@@ -339,6 +345,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                     <th style={{ width: 190 }}>Bagian</th>
                     <td>{gate.accepted}/{gate.total} diterima</td>
                   </tr>
+                  {files?.draft || files?.job || files?.failed ? (
+                    <tr>
+                      <th>Berkas EPUB/PDF</th>
+                      <td>
+                        {files.job ? `Sedang dikerjakan (${files.job}).` : files.draft ? "Sudah jadi. Terbitkan kalau sudah kamu periksa." : `Gagal. ${files.failed}`}
+                      </td>
+                    </tr>
+                  ) : null}
                   <tr>
                     <th>QA terakhir</th>
                     <td>

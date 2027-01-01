@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { GITHUB_REPO_URL, LICENCE_URL } from "@/lib/config";
 
 export function SiteFooter() {

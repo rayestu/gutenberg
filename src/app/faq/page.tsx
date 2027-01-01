@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import type { Metadata } from "next";
 import { CTA_LABEL, GITHUB_REPO_URL, LICENCE_CODE, LICENCE_NAME, LICENCE_URL, RIGHTS_RULE_LABEL } from "@/lib/config";
 import { getStats } from "@/lib/catalogue";
