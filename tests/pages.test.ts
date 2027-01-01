@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { servePage } from "../cloudflare/pages";
+import { describe, expect, it, vi } from "vitest";
+import { dropSavedPages, servePage } from "../cloudflare/pages";
 
 function setup() {
   const store = new Map<string, { bytes: ArrayBuffer; uploaded: Date; customMetadata: Record<string, string> }>();
@@ -10,7 +10,9 @@ function setup() {
         const o = store.get(k);
         return o ? { body: new Response(o.bytes).body!, uploaded: o.uploaded, customMetadata: o.customMetadata } : null;
       },
-      put: async (k: string, bytes: ArrayBuffer, o: { customMetadata: Record<string, string> }) => void store.set(k, { bytes, uploaded: new Date(), ...o }),
+      head: async (k: string) => store.get(k) ?? null,
+      put: async (k: string, v: ArrayBuffer | string, o?: { customMetadata: Record<string, string> }) =>
+        void store.set(k, { bytes: typeof v === "string" ? new TextEncoder().encode(v).buffer as ArrayBuffer : v, uploaded: new Date(), customMetadata: {}, ...o }),
     },
   };
   const pending: Promise<unknown>[] = [];
@@ -58,6 +60,31 @@ describe("saved pages", () => {
     expect(await t.get("/faq")).toBe("galat");
     Object.assign(t.app, { status: 200, text: "baru" });
     expect(await t.get("/faq")).toBe("baru");
+  });
+
+  it("shows a book right after an admin publishes it, and never a copy from hours ago", async () => {
+    const t = setup();
+    await t.get("/");
+    t.app.text = "terbit";
+    expect(await t.get("/")).toBe("satu");
+    await dropSavedPages(t.env);
+    expect(await t.get("/")).toBe("terbit");
+
+    t.store.get("halaman/beranda")!.uploaded = new Date(Date.now() - 31 * 60_000);
+    t.app.text = "besok";
+    expect(await t.get("/")).toBe("besok");
+  });
+
+  it("also renews book pages, which live in the cache near the reader", async () => {
+    const kept = new Map<string, Response>();
+    vi.stubGlobal("caches", { default: { match: async (r: Request) => kept.get(r.url)?.clone(), put: async (r: Request, v: Response) => void kept.set(r.url, v) } });
+    const t = setup();
+    expect(await t.get("/buku/emma")).toBe("satu");
+    t.app.text = "terbit";
+    expect(await t.get("/buku/emma")).toBe("satu");
+    await dropSavedPages(t.env);
+    expect(await t.get("/buku/emma")).toBe("terbit");
+    vi.unstubAllGlobals();
   });
 
   it("answers every missing page from one saved copy, still as 404", async () => {
