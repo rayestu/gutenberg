@@ -1,13 +1,21 @@
 import type { PoolClient } from "pg";
-import { CURATED, CURATED_GENRES, DESCRIPTIONS, OFFICIAL_TITLES, ORIGINAL_YEARS } from "./curation";
+import { BLOCKED, CURATED, CURATED_GENRES, DESCRIPTIONS, OFFICIAL_TITLES, ORIGINAL_YEARS } from "./curation";
 import { mapGenres } from "./genres";
 
 /**
  * Copy the curated list, blurbs, first-publication years and official titles
- * from curation.ts into the database. Never touches ids, chunks, claims or
+ * from curation.ts into the database, and remove blocked books nobody has
+ * claimed. Apart from those, never touches ids, chunks, claims or
  * submissions. `resetList: false` keeps a curated list edited in /admin.
  */
 export async function applyCuration(client: PoolClient, opts: { resetList: boolean }): Promise<{ curated: number; missing: number[] }> {
+  await client.query(
+    `delete from works w where id in (select work_id from editions where gutenberg_id = any($1::int[]))
+        and not exists (select 1 from claim_books where work_id = w.id)
+        and not exists (select 1 from chunk_submissions where work_id = w.id)
+        and not exists (select 1 from publications where work_id = w.id)`,
+    [BLOCKED],
+  );
   const ids = [...new Set([...CURATED, ...Object.keys(DESCRIPTIONS), ...Object.keys(ORIGINAL_YEARS), ...OFFICIAL_TITLES.map((o) => o.gutenbergId)].map(Number))];
   const res = await client.query(`select gutenberg_id, work_id from editions where gutenberg_id = any($1::int[])`, [ids]);
   const workOf = new Map<number, number>(res.rows.map((r) => [r.gutenberg_id, r.work_id]));

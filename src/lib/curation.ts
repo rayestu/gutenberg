@@ -4,6 +4,13 @@
 // Indonesian-reader relevance and clean rights status. Admin can change the
 // list at /admin; this file is the seed.
 
+/**
+ * Gutenberg ids the project has decided not to offer: translations of the Koran
+ * and collections that reprint or annotate it. The ingest skips them and
+ * applyCuration() removes them from an existing catalogue.
+ */
+export const BLOCKED: number[] = [2800, 3434, 7440, 12894, 16955, 44515, 55674, 58426];
+
 export const CURATED: number[] = [
   // --- Pembuka: populer, ringkas, beragam -----------------------------------
   1342, // Pride and Prejudice — Austen

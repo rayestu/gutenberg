@@ -23,6 +23,7 @@ import {
   type RightsEvaluation,
 } from "../src/lib/rights";
 import { mapGenres } from "../src/lib/genres";
+import { BLOCKED } from "../src/lib/curation";
 import { applyCuration } from "../src/lib/apply-curation";
 
 const ROOT = path.resolve(import.meta.dir, "..");
@@ -153,7 +154,7 @@ async function main() {
     if (row[iType] !== "Text") continue;
     textRows++;
     const gutenbergId = Number(row[iId]);
-    if (!Number.isFinite(gutenbergId)) continue;
+    if (!Number.isFinite(gutenbergId) || BLOCKED.includes(gutenbergId)) continue;
     const title = row[iTitle].replace(/\s+/g, " ").trim();
     if (!title) continue;
     const authorText = (row[iAuthors] || "").replace(/\s+/g, " ").trim();
