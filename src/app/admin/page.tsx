@@ -551,7 +551,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       {/* ---------------------------------------------------------------- */}
       <section className="admin-section" id="kurasi">
-        <h2 className="section-title">Kurasi 100 pertama ({curated.length} buku)</h2>
+        <h2 className="section-title">Kurasi gelombang pertama ({curated.length} buku)</h2>
         <div className="panel">
           <h3>Cari buku untuk ditambahkan</h3>
           <form method="get" action="/admin#kurasi" className="filter-bar" style={{ margin: "6px 0 10px" }}>

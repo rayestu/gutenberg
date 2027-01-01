@@ -95,7 +95,6 @@ export const CURATED: number[] = [
   59, // Discourse on the Method — Descartes
   1998, // Thus Spake Zarathustra — Nietzsche
   1653, // The Imitation of Christ — Thomas à Kempis
-  2800, // The Koran (Rodwell translation) — Rodwell
   2388, // The Song Celestial (Bhagavad Gita) — Arnold
   3296, // The Confessions of St. Augustine — Augustine
 
@@ -203,7 +202,6 @@ export const DESCRIPTIONS: Record<number, string> = {
   59: "Descartes mempertanyakan segala hal untuk menemukan dasar pengetahuan yang pasti: 'saya berpikir, maka saya ada'. Awal filsafat modern.",
   1998: "Zarathustra turun gunung untuk mengajar tentang manusia unggul (Übermensch), kematian Tuhan, dan kehendak untuk berkuasa. Karya paling puitis dan provokatif Nietzsche.",
   1653: "Empat buku renungan Thomas à Kempis tentang mengikuti Kristus dalam hidup sehari-hari. Klasik spiritual yang dibaca selama berabad-abad.",
-  2800: "Terjemahan Al-Qur'an ke bahasa Inggris oleh J. M. Rodwell, disusun menurut kronologi wahyu, dengan catatan yang berharga bagi pembaca sejarah.",
   2388: "Bhagavad Gita dalam terjemahan puitis Edwin Arnold: percakapan Arjuna dan Kresna tentang tugas, pengabdian, dan makna hidup.",
   3296: "Pengakuan St. Agustinus: perjalanan jiwa dari kegelisahan dan dosa menuju pertobatan, ditulis dengan kejujuran yang mengejutkan.",
   35461: "H. G. Wells menceritakan sejarah dunia dari terbentuknya bumi sampai Perang Dunia I. Pengantar sejarah yang ringkas dan memikat.",
@@ -313,7 +311,6 @@ export const ORIGINAL_YEARS: Record<number, { year: number; label?: string }> = 
   59: { year: 1637 },
   1998: { year: 1883, label: "1883–1885" },
   1653: { year: 1418, label: "sekitar 1418–1427" },
-  2800: { year: 1861, label: "terjemahan 1861; teks abad ke-7" },
   2388: { year: 1885, label: "terjemahan 1885; teks kuno" },
   3296: { year: 400, label: "sekitar 397–400 M" },
   35461: { year: 1922 },

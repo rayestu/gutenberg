@@ -39,7 +39,7 @@ bun install                 # sekali saja
 bun run db:up               # terminal 1 — PGlite (Postgres) di 127.0.0.1:5432
 bun run db:migrate          # terminal 2 — buat skema
 bun run ingest              # unduh katalog PG + filter hak cipta (bisa beberapa menit)
-bun run sources             # siapkan teks sumber + chunk + glosarium untuk 100 buku kurasi
+bun run sources             # siapkan teks sumber + chunk + glosarium untuk buku kurasi
 bun run seed                # pastikan user admin ada
 bun run dev                 # http://localhost:3000
 ```
@@ -50,7 +50,7 @@ Perintah data lain:
 
 - `bun run db:backup`: cadangan semua tabel ke `data/backups/` (hanya membaca, aman kapan saja)
 - `bun scripts/db-backup.ts --restore <file>`: pulihkan ke database kosong
-- `bun run curation`: terapkan daftar 100 buku, ringkasan, dan tahun terbit dari `src/lib/curation.ts`
+- `bun run curation`: terapkan daftar buku pilihan, ringkasan, dan tahun terbit dari `src/lib/curation.ts`
 - `bun run db:reset`: hapus semua data; menolak bila sudah ada terjemahan
 
 Salin `.env.example` menjadi `.env.local` bila perlu mengubah konfigurasi. Nilai default sudah cocok untuk pengembangan lokal.
@@ -72,7 +72,7 @@ Pastikan `bun run db:up` dan `bun run dev` sedang berjalan.
 
 **Di browser:**
 
-1. `http://localhost:3000` — beranda, progres 100 buku kurasi, buku terbaru.
+1. `http://localhost:3000` — beranda, progres buku kurasi, buku terbaru.
 2. `http://localhost:3000/katalog` — coba ketik pencarian, filter genre, filter status, dan urutan.
 3. `http://localhost:3000/buku/the-gift-of-the-magi-7256` — halaman buku. Jalankan `bun run demo` dulu bila ingin melihatnya terbit.
 4. `http://localhost:3000/patungan` — pilih buku tersedia (misalnya The Yellow Wallpaper), isi namamu, setujui lisensi, lalu salin kode klaim + prompt yang muncul. Kode hanya tampil sekali.
@@ -153,9 +153,9 @@ Alat yang tersedia: `get_claim`, `get_next_chunk`, `submit_chunk`, `get_progress
 - Antrean terbit dan tinjauan hak cipta masih manual untuk kasus `needs_review`.
 - Tanpa kunci API, QA hanya memeriksa aturan (kelengkapan, angka, istilah, bahasa), bukan mutu terjemahan.
 - Ambang selisih audit belum dikalibrasi, jadi admin memutuskan setiap sampel.
-- Tahun terbit pertama baru tersedia untuk 100 buku kurasi; katalog Project Gutenberg tidak mencatatnya.
+- Tahun terbit pertama baru tersedia untuk buku kurasi; katalog Project Gutenberg tidak mencatatnya.
 - Pembatas laju disimpan di memori, jadi hanya berlaku untuk satu proses server.
-- Penerbitan massal seluruh katalog belum dioptimalkan; fokus saat ini gelombang pertama 100 buku kurasi.
+- Penerbitan massal seluruh katalog belum dioptimalkan; fokus saat ini gelombang pertama buku kurasi.
 - PGlite cocok untuk pengembangan; produksi sebaiknya memakai Postgres biasa dan penyimpanan objek untuk berkas terbit.
 
 ## Lisensi
