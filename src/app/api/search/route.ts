@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const ip = clientIp(req);
+  const ip = clientIp(req.headers);
   const limit = rateLimit(`search:ip:${ip}`, 240, 60_000);
   if (!limit.ok) {
     return NextResponse.json({ ok: false, error: "rate_limited", message: "Terlalu banyak pencarian. Tunggu sebentar." }, { status: 429 });

@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "buku-klasik-gratis",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "buku-klasik-gratis" }],
+  // Create with: wrangler hyperdrive create … --caching-disabled, then paste the id. See docs/supabase-r2.md.
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "ISI_ID_HYPERDRIVE" }],
+  "r2_buckets": [{ "binding": "BOOKS", "bucket_name": "buku-klasik-gratis" }],
+  // One waiting book per run. Runs are capped at 15 minutes, so they never overlap.
+  "triggers": { "crons": ["*/20 * * * *"] },
+  "observability": { "enabled": true },
+  // Public values only. Secrets: wrangler secret put ADMIN_PASSWORD, QA_API_KEY, …
+  "vars": { "APP_URL": "https://GANTI-DENGAN-ALAMAT-SITUS", "ADMIN_USERNAME": "admin" }
+}

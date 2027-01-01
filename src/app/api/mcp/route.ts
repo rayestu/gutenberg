@@ -4,6 +4,7 @@ import { getClaimInfo, getNextChunk, parseChunkPublicId, submitChunk, getProgres
 import { runQaForWork } from "@/lib/qa";
 import { translationInstructions } from "@/lib/prompt";
 import { normalizeClaimCode } from "@/lib/hash";
+import { workerContext } from "@/lib/cloudflare";
 import { clientIp, rateLimit } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
@@ -122,7 +123,8 @@ async function callTool(name: string, args: any): Promise<{ payload: Record<stri
     });
     // The last chunk finishes a book: answer the contributor now, then let the
     // AI reviewers read the whole book. `bun run qa` picks up anything missed.
-    if (res.ok && !res.duplicate && res.book_status === "completed" && (editorEndpoint() || auditEndpoint())) {
+    // Workers stop background work after 30 seconds, so there the cron does it.
+    if (!workerContext() && res.ok && !res.duplicate && res.book_status === "completed" && (editorEndpoint() || auditEndpoint())) {
       const workId = parseChunkPublicId(args.chunk_id)!.workId;
       after(() => runQaForWork(workId).catch((err) => console.error(`[qa] buku ${workId}:`, err instanceof Error ? err.message : err)));
     }
@@ -143,7 +145,7 @@ async function callTool(name: string, args: any): Promise<{ payload: Record<stri
 }
 
 export async function POST(req: NextRequest) {
-  const ip = clientIp(req);
+  const ip = clientIp(req.headers);
   const ipLimit = rateLimit(`mcp:ip:${ip}`, 300, 60_000);
   if (!ipLimit.ok) {
     return Response.json(

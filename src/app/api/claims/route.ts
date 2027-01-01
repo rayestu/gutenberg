@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClaim, type ClaimMode } from "@/lib/claims";
 import { getOrCreateContributor, validateSupporterName } from "@/lib/auth";
-import { clientIp, rateLimit } from "@/lib/ratelimit";
+import { clientIp, sharedRateLimit } from "@/lib/ratelimit";
 import { claimPrompt } from "@/lib/prompt";
 
 export const runtime = "nodejs";
@@ -10,10 +10,10 @@ export const dynamic = "force-dynamic";
 const MODES: ClaimMode[] = ["single", "multi"];
 
 export async function POST(req: NextRequest) {
-  const ip = clientIp(req);
+  const ip = clientIp(req.headers);
   // Anonymous claiming: cap claims per IP per day to keep abuse cheap.
-  const ipLimit = rateLimit(`claims:ip:${ip}:24h`, Number(process.env.CLAIM_IP_DAILY_LIMIT || 30), 24 * 60 * 60 * 1000);
-  if (!ipLimit.ok) {
+  const allowed = await sharedRateLimit(`claims:ip:${ip}:24h`, Number(process.env.CLAIM_IP_DAILY_LIMIT || 30), 24 * 60 * 60 * 1000);
+  if (!allowed) {
     return NextResponse.json(
       { ok: false, error: "rate_limited", message: "Batas klaim dari jaringan ini dalam 24 jam tercapai. Coba lagi besok." },
       { status: 429 },

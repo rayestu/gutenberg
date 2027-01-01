@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { Pool, type PoolClient, type PoolConfig, type QueryResultRow } from "pg";
+import { workerContext } from "./cloudflare";
 
 export const DEFAULT_DATABASE_URL = "postgres://postgres:postgres@127.0.0.1:5432/postgres";
 
@@ -33,7 +34,22 @@ export function connectionConfig(env: Record<string, string | undefined> = proce
   return { ...base, ssl: { ca, rejectUnauthorized: true } };
 }
 
+// Workers may not share a socket between requests, so each request gets its own
+// small pool. Hyperdrive keeps the real connections to the database open.
+const workerPools = new WeakMap<object, Pool>();
+
 export function getPool(): Pool {
+  const worker = workerContext();
+  if (worker) {
+    let pool = workerPools.get(worker.ctx);
+    if (!pool) {
+      if (!worker.env.HYPERDRIVE) throw new Error("Binding HYPERDRIVE belum diatur di wrangler.jsonc.");
+      pool = new Pool({ connectionString: worker.env.HYPERDRIVE.connectionString, max: 4, connectionTimeoutMillis: 20_000 });
+      pool.on("error", (err) => console.error("[db] koneksi terputus:", err.message));
+      workerPools.set(worker.ctx, pool);
+    }
+    return pool;
+  }
   if (!globalThis.__pgPool) {
     globalThis.__pgPool = new Pool({
       ...connectionConfig(),

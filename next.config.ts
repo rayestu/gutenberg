@@ -16,7 +16,7 @@ const extraHosts = (process.env.ALLOWED_DEV_ORIGINS || "")
 const allowedDevOrigins = [...new Set(["localhost", "127.0.0.1", ...lanHosts, ...extraHosts])];
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["pg", "pdfkit"],
+  serverExternalPackages: ["pg"],
   allowedDevOrigins,
 };
 

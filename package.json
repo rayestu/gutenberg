@@ -12,6 +12,9 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start -p 3000",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "db:up": "bun scripts/db-server.ts",
     "db:migrate": "bun scripts/db-migrate.ts",
     "db:reset": "bun scripts/db-reset.ts",
@@ -31,6 +34,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@electric-sql/pglite-socket": "^0.3.5",
+    "@opennextjs/cloudflare": "1.21.2",
     "aws4fetch": "1.0.20",
     "jszip": "^3.10.1",
     "next": "16.5.3",
@@ -46,6 +50,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "typescript": "^5.9.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "4.177.0"
   }
 }

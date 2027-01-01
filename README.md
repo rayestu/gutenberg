@@ -51,7 +51,7 @@ Perintah data lain:
 - `bun run db:backup`: cadangan semua tabel ke `data/backups/` (hanya membaca, aman kapan saja)
 - `bun scripts/db-backup.ts --restore <file>`: pulihkan ke database kosong
 - `bun run db:compare`: jumlah baris dan hash tiap tabel, untuk membandingkan dua database
-- Pindah ke Supabase dan Cloudflare R2: [docs/supabase-r2.md](docs/supabase-r2.md)
+- Pindah ke Supabase, Cloudflare R2, dan Workers: [docs/supabase-r2.md](docs/supabase-r2.md)
 - `bun run curation`: terapkan daftar buku pilihan, ringkasan, dan tahun terbit dari `src/lib/curation.ts`
 - `bun run db:reset`: hapus semua data; menolak bila sudah ada terjemahan
 
@@ -156,7 +156,7 @@ Alat yang tersedia: `get_claim`, `get_next_chunk`, `submit_chunk`, `get_progress
 - Tanpa kunci API, QA hanya memeriksa aturan (kelengkapan, angka, istilah, bahasa), bukan mutu terjemahan.
 - Ambang selisih audit belum dikalibrasi, jadi admin memutuskan setiap sampel.
 - Tahun terbit pertama baru tersedia untuk buku kurasi; katalog Project Gutenberg tidak mencatatnya.
-- Pembatas laju disimpan di memori, jadi hanya berlaku untuk satu proses server.
+- Batas klaim per jaringan dan percobaan masuk admin dihitung di database. Batas pencarian dan MCP disimpan di memori, jadi dihitung per proses server.
 - Penerbitan massal seluruh katalog belum dioptimalkan; fokus saat ini gelombang pertama buku kurasi.
 - PGlite cocok untuk pengembangan; produksi sebaiknya memakai Postgres biasa dan penyimpanan objek untuk berkas terbit.
 

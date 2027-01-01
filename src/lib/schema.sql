@@ -315,6 +315,13 @@ create table if not exists work_events (
 );
 create index if not exists work_events_work_idx on work_events(work_id);
 
+-- Shared counters for admin logins and new claims. Keys are hashed.
+create table if not exists rate_limits (
+  key text primary key,
+  hits int not null,
+  reset_at timestamptz not null
+);
+
 -- Supabase publishes the public schema through its Data API. Row level security
 -- without policies blocks that door. The app connects as the table owner, which
 -- is not affected.

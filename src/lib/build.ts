@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import JSZip from "jszip";
-import PDFDocument from "pdfkit";
+// The standalone build carries its font metrics inside; the normal one reads them
+// from disk, which Workers do not have.
+import PDFDocument from "pdfkit/js/pdfkit.standalone.js";
 import { one, q } from "./db";
 import { getAssembledBook, displayAuthor, type BookData } from "./bookdata";
 import { computeCreditSnapshot, type CreditSnapshot } from "./credit";

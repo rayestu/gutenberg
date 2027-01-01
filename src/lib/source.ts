@@ -5,7 +5,17 @@ import { estimateTokens, stripGutenbergBoilerplate, parseParagraphs, chunkParagr
 import { sha256Hex } from "./hash";
 
 const CACHE_DIR = path.resolve(process.cwd(), "data/cache/texts");
-mkdirSync(CACHE_DIR, { recursive: true });
+
+// The cache only saves downloads during local work. Workers have no lasting
+// disk, and a failed write must not stop a claim.
+function cacheWrite(file: string, text: string): void {
+  try {
+    mkdirSync(CACHE_DIR, { recursive: true });
+    writeFileSync(file, text);
+  } catch {
+    /* not cached */
+  }
+}
 
 const UA = "buku-klasik-gratis/0.1 (+https://github.com/; translation project)";
 
@@ -31,7 +41,7 @@ export async function fetchGutenbergText(gutenbergId: number): Promise<string> {
     try {
       const text = await fetchText(url);
       if (text && text.length > 200) {
-        writeFileSync(file, text);
+        cacheWrite(file, text);
         return text;
       }
     } catch {

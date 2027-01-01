@@ -467,6 +467,19 @@ describe("claims, leases, resume and credit (DB integration)", () => {
     }, 60_000);
   });
 
+  it("counts shared limits in the database and starts over after the window", async () => {
+    const { sharedRateLimit } = await import("../src/lib/ratelimit");
+    const key = `uji:${Math.random()}`;
+    const tries = await Promise.all(Array.from({ length: 5 }, () => sharedRateLimit(key, 3, 60_000)));
+    expect(tries.filter(Boolean)).toHaveLength(3);
+    const short = `uji:${Math.random()}`;
+    expect(await sharedRateLimit(short, 1, 50)).toBe(true);
+    expect(await sharedRateLimit(short, 1, 50)).toBe(false);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(await sharedRateLimit(short, 1, 50)).toBe(true);
+    await q(`delete from rate_limits where key = any($1)`, [[sha256Hex(key), sha256Hex(short)]]);
+  });
+
   it("has row level security on every table", async (ctx) => {
     if (!dbAvailable) return ctx.skip();
     expect(await q(`select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity`)).toEqual([]);
