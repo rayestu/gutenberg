@@ -275,8 +275,12 @@ create table if not exists publications (
   work_id int not null unique references works(id),
   version int not null default 1,
   build_hash text not null,
-  epub bytea not null,
-  pdf bytea not null,
+  epub bytea,                             -- null when the file is in R2
+  pdf bytea,
+  epub_key text,                          -- R2 object key
+  pdf_key text,
+  epub_bytes int,
+  pdf_bytes int,
   epub_filename text not null,
   pdf_filename text not null,
   credit_snapshot jsonb not null,
@@ -286,6 +290,13 @@ create table if not exists publications (
   published_by text not null default 'admin',
   notes text
 );
+
+alter table publications alter column epub drop not null;
+alter table publications alter column pdf drop not null;
+alter table publications add column if not exists epub_key text;
+alter table publications add column if not exists pdf_key text;
+alter table publications add column if not exists epub_bytes int;
+alter table publications add column if not exists pdf_bytes int;
 
 -- Small key/value table for ingestion bookkeeping.
 create table if not exists meta (
@@ -303,3 +314,17 @@ create table if not exists work_events (
   created_at timestamptz not null default now()
 );
 create index if not exists work_events_work_idx on work_events(work_id);
+
+-- Supabase publishes the public schema through its Data API. Row level security
+-- without policies blocks that door. The app connects as the table owner, which
+-- is not affected.
+do $$
+declare t record;
+begin
+  for t in select c.relname from pg_class c
+            where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not c.relrowsecurity
+              and pg_get_userbyid(c.relowner) = current_user
+  loop
+    execute format('alter table public.%I enable row level security', t.relname);
+  end loop;
+end $$;

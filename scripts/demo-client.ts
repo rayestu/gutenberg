@@ -20,7 +20,7 @@ import "./load-env";
 import { readFileSync } from "node:fs";
 import JSZip from "jszip";
 import { closePool, one, q } from "../src/lib/db";
-import { computeBuildHash, evaluatePublishGate, getPublication, publishWork, toBuffer } from "../src/lib/build";
+import { computeBuildHash, evaluatePublishGate, getPublication, openPublicationFile, publishWork } from "../src/lib/build";
 import { getAssembledBook } from "../src/lib/bookdata";
 import { computeCreditSnapshot } from "../src/lib/credit";
 import { LICENCE_CODE } from "../src/lib/config";
@@ -254,8 +254,8 @@ async function main() {
   console.log(`Build hash deterministik: ${hashNow}`);
   console.log(`Baris kredit: ${credit.credit_line}`);
 
-  const epub = toBuffer(pub.epub);
-  const pdf = toBuffer(pub.pdf);
+  const epub = Buffer.from(await new Response(await openPublicationFile(pub, "epub")).arrayBuffer());
+  const pdf = Buffer.from(await new Response(await openPublicationFile(pub, "pdf")).arrayBuffer());
   assert(epub.slice(0, 2).toString() === "PK", "EPUB bukan arsip ZIP");
   assert(pdf.slice(0, 5).toString() === "%PDF-", "PDF tidak punya header %PDF-");
   assert(Buffer.from(pub.build_hash, "utf8").length > 0, "hash kosong");

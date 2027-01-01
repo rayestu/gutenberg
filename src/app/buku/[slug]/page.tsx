@@ -48,7 +48,7 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
       notes: string | null;
     }>(
       `select version, build_hash, published_at, epub_filename, pdf_filename,
-              octet_length(epub)::int as epub_bytes, octet_length(pdf)::int as pdf_bytes,
+              coalesce(epub_bytes, octet_length(epub))::int as epub_bytes, coalesce(pdf_bytes, octet_length(pdf))::int as pdf_bytes,
               credit_snapshot, prompt_versions, licence, notes
          from publications where work_id = $1`,
       [card.id],

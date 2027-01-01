@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import JSZip from "jszip";
 import PDFDocument from "pdfkit";
 import { one, q } from "./db";
 import { getAssembledBook, displayAuthor, type BookData } from "./bookdata";
 import { computeCreditSnapshot, type CreditSnapshot } from "./credit";
 import { sha256Hex } from "./hash";
+import { deleteFiles, getFile, putFile, r2Enabled } from "./storage";
 import { APP_NAME, CREDIT_PREFIX, LICENCE_CODE, LICENCE_NAME, LICENCE_URL, QA_LOCAL_MODEL } from "./config";
 
 /** Fixed timestamp so repeated builds of the same content are byte-identical. */
@@ -532,9 +534,19 @@ async function buildAndStore(
     notes: meta.notes,
     built_with: "gb-build-v1",
   };
-  await q(
-    `insert into publications(work_id, version, build_hash, epub, pdf, epub_filename, pdf_filename, credit_snapshot, prompt_versions, licence, published_at, published_by, notes)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now(), $11, $12)
+  // New files go up under new keys first, so readers of the current edition
+  // never see a gap and a failed upload changes nothing.
+  const old = await one<{ epub_key: string | null; pdf_key: string | null }>(`select epub_key, pdf_key from publications where work_id = $1`, [book.work.id]);
+  const inR2 = r2Enabled();
+  const prefix = `books/${book.work.id}/v${meta.version}-${randomUUID().slice(0, 8)}`;
+  const epubKey = inR2 ? `${prefix}/${epubFilename}` : null;
+  const pdfKey = inR2 ? `${prefix}/${pdfFilename}` : null;
+  try {
+    if (epubKey) await putFile(epubKey, epub, "application/epub+zip");
+    if (pdfKey) await putFile(pdfKey, pdf, "application/pdf");
+    await q(
+    `insert into publications(work_id, version, build_hash, epub, pdf, epub_filename, pdf_filename, credit_snapshot, prompt_versions, licence, published_at, published_by, notes, epub_key, pdf_key, epub_bytes, pdf_bytes)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now(), $11, $12, $13, $14, $15, $16)
      on conflict (work_id) do update set
        version = excluded.version,
        build_hash = excluded.build_hash,
@@ -547,13 +559,17 @@ async function buildAndStore(
        licence = excluded.licence,
        published_at = now(),
        published_by = excluded.published_by,
-       notes = excluded.notes`,
+       notes = excluded.notes,
+       epub_key = excluded.epub_key,
+       pdf_key = excluded.pdf_key,
+       epub_bytes = excluded.epub_bytes,
+       pdf_bytes = excluded.pdf_bytes`,
     [
       book.work.id,
       meta.version,
       buildHash,
-      epub,
-      pdf,
+      inR2 ? null : epub,
+      inR2 ? null : pdf,
       epubFilename,
       pdfFilename,
       JSON.stringify(snapshot),
@@ -561,8 +577,17 @@ async function buildAndStore(
       LICENCE_CODE,
       meta.publishedBy,
       meta.notes,
+      epubKey,
+      pdfKey,
+      epub.length,
+      pdf.length,
     ],
-  );
+    );
+  } catch (err) {
+    await deleteFiles([epubKey, pdfKey]);
+    throw err;
+  }
+  if (old) await deleteFiles([old.epub_key, old.pdf_key]);
   return { buildHash, epub, pdf, epubFilename, pdfFilename };
 }
 
@@ -625,13 +650,17 @@ export async function rebuildPublication(workId: number, by: string): Promise<Pu
   return { ok: true, buildHash: built.buildHash, version, override: false, bytes: { epub: built.epub.length, pdf: built.pdf.length } };
 }
 
-export async function unpublishWork(workId: number, by: string, reason?: string): Promise<boolean> {
-  const existing = await one<{ version: number }>(`select version from publications where work_id = $1`, [workId]);
-  if (!existing) return false;
-  await q(`delete from publications where work_id = $1`, [workId]);
+export async function unpublishWork(workId: number, by: string, reason?: string): Promise<{ ok: boolean; filesLeft: string[] }> {
+  const existing = await one<{ version: number; epub_key: string | null; pdf_key: string | null }>(
+    `delete from publications where work_id = $1 returning version, epub_key, pdf_key`,
+    [workId],
+  );
+  if (!existing) return { ok: false, filesLeft: [] };
+  // The row is gone, so downloads have already stopped even if R2 is unreachable.
+  const filesLeft = await deleteFiles([existing.epub_key, existing.pdf_key]);
   await q(`update works set status = 'qa', updated_at = now() where id = $1`, [workId]);
-  await q(`insert into work_events(work_id, type, data) values ($1,'unpublished',$2)`, [workId, JSON.stringify({ version: existing.version, by, reason: reason ?? null })]);
-  return true;
+  await q(`insert into work_events(work_id, type, data) values ($1,'unpublished',$2)`, [workId, JSON.stringify({ version: existing.version, by, reason: reason ?? null, ...(filesLeft.length ? { r2_files_left: filesLeft } : {}) })]);
+  return { ok: true, filesLeft };
 }
 
 export async function getPublication(workId: number) {
@@ -640,8 +669,10 @@ export async function getPublication(workId: number) {
     work_id: number;
     version: number;
     build_hash: string;
-    epub: Buffer;
-    pdf: Buffer;
+    epub_key: string | null;
+    pdf_key: string | null;
+    epub_bytes: number;
+    pdf_bytes: number;
     epub_filename: string;
     pdf_filename: string;
     credit_snapshot: CreditSnapshot & { gate_override?: boolean; notes?: string | null };
@@ -650,7 +681,25 @@ export async function getPublication(workId: number) {
     published_at: string;
     published_by: string;
     notes: string | null;
-  }>(`select * from publications where work_id = $1`, [workId]);
+  }>(
+    `select id, work_id, version, build_hash, epub_key, pdf_key,
+            coalesce(epub_bytes, octet_length(epub)) as epub_bytes, coalesce(pdf_bytes, octet_length(pdf)) as pdf_bytes,
+            epub_filename, pdf_filename, credit_snapshot, prompt_versions, licence, published_at, published_by, notes
+       from publications where work_id = $1`,
+    [workId],
+  );
+}
+
+/** The file itself, streamed from R2 or read from the database. */
+export async function openPublicationFile(
+  pub: { work_id: number; epub_key: string | null; pdf_key: string | null },
+  format: "epub" | "pdf",
+): Promise<ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>> {
+  const key = format === "epub" ? pub.epub_key : pub.pdf_key;
+  if (key) return getFile(key);
+  const row = await one<{ data: unknown }>(`select ${format === "epub" ? "epub" : "pdf"} as data from publications where work_id = $1`, [pub.work_id]);
+  if (!row?.data) throw new Error("Berkas tidak ada di database.");
+  return new Uint8Array(toBuffer(row.data));
 }
 
 export function toBuffer(v: unknown): Buffer {

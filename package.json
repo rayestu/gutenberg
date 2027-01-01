@@ -16,6 +16,7 @@
     "db:migrate": "bun scripts/db-migrate.ts",
     "db:reset": "bun scripts/db-reset.ts",
     "db:backup": "bun scripts/db-backup.ts",
+    "db:compare": "bun scripts/db-compare.ts",
     "curation": "bun scripts/apply-curation.ts",
     "qa": "bun scripts/run-qa.ts",
     "ingest": "bun scripts/ingest-catalogue.ts",
@@ -30,6 +31,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@electric-sql/pglite-socket": "^0.3.5",
+    "aws4fetch": "1.0.20",
     "jszip": "^3.10.1",
     "next": "16.5.3",
     "pdfkit": "^0.17.2",

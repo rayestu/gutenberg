@@ -79,7 +79,8 @@ export async function unpublishAction(fd: FormData) {
   const admin = await requireAdmin();
   const workId = n(fd, "workId");
   const reason = s(fd, "reason");
-  const ok = await unpublishWork(workId, `admin:${admin.display_name}`, reason || "diturunkan admin");
+  const { ok, filesLeft } = await unpublishWork(workId, `admin:${admin.display_name}`, reason || "diturunkan admin");
+  if (filesLeft.length) back(`Edisi diturunkan dan tidak bisa diunduh lagi, tetapi berkas ini belum terhapus dari R2. Hapus lewat dashboard Cloudflare: ${filesLeft.join(", ")}`);
   back(ok ? "Edisi diturunkan dari publikasi; buku kembali ke antrean QA." : "Buku belum diterbitkan.");
 }
 

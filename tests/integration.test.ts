@@ -13,7 +13,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { getNextChunk, submitChunk } from "../src/lib/pipeline";
 import { computeCreditSnapshot } from "../src/lib/credit";
-import { evaluatePublishGate } from "../src/lib/build";
+import { evaluatePublishGate, getPublication, openPublicationFile, publishWork, rebuildPublication, unpublishWork } from "../src/lib/build";
 
 // Six distinct paragraph pairs so every chunk translation is unique (QA
 // treats identical chunk translations as a critical duplication error).
@@ -381,6 +381,95 @@ describe("claims, leases, resume and credit (DB integration)", () => {
         server.close();
       }
     }, 60_000);
+  });
+
+  describe("published files", () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const read = async (workId: number, format: "epub" | "pdf") =>
+      Buffer.from(await new Response(await openPublicationFile((await getPublication(workId))!, format)).arrayBuffer());
+
+    it("moves from the database to R2 on rebuild, survives a failed upload, and is removed on unpublish", async (ctx) => {
+      if (!dbAvailable) return ctx.skip();
+      const workId = await makeWork(2, "r2");
+      const user = await makeUser("r2");
+      const claim = await createClaim({ userId: user, mode: "single", workIds: [workId], acceptLicence: true });
+      if (!claim.ok) throw new Error(claim.message);
+      for (let i = 0; i < 2; i++) await submitChunk({ code: claim.code, chunkId: `w${workId}-c00${i}`, paragraphs: translated(`p000${i + 1}`, i) });
+      await q(`update audit_samples set status = 'passed' where work_id = $1`, [workId]);
+
+      // A tiny S3: objects in a map, signature header required.
+      const bucket = new Map<string, Buffer>();
+      let broken = "";
+      const server = createServer((req, res) => {
+        const parts: Buffer[] = [];
+        req.on("data", (d) => parts.push(d));
+        req.on("end", () => {
+          if (!/^AWS4-HMAC-SHA256 Credential=kunci\/\d+\/auto\/s3\//.test(req.headers.authorization ?? "")) return void res.writeHead(403).end();
+          if (broken && req.method === broken && (broken !== "PUT" || req.url!.endsWith(".pdf"))) return void res.writeHead(403).end();
+          if (req.method === "PUT") bucket.set(req.url!, Buffer.concat(parts));
+          if (req.method === "DELETE") bucket.delete(req.url!);
+          const obj = bucket.get(req.url!);
+          if (req.method === "GET") return void res.writeHead(obj ? 200 : 404).end(obj);
+          res.writeHead(req.method === "DELETE" ? 204 : 200).end();
+        });
+      });
+      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+      const useR2 = () => {
+        vi.stubEnv("R2_ACCOUNT_ID", "akun");
+        vi.stubEnv("R2_ACCESS_KEY_ID", "kunci");
+        vi.stubEnv("R2_SECRET_ACCESS_KEY", "rahasia");
+        vi.stubEnv("R2_BUCKET", "buku-uji");
+        vi.stubEnv("R2_ENDPOINT", `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+      };
+      try {
+        for (const k of ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"]) vi.stubEnv(k, "");
+        expect((await publishWork(workId, { by: "uji" })).ok).toBe(true);
+        expect(await getPublication(workId)).toMatchObject({ epub_key: null, version: 1 });
+        const epub = await read(workId, "epub");
+        const pdf = await read(workId, "pdf");
+        expect(epub.subarray(0, 2).toString()).toBe("PK");
+
+        vi.stubEnv("R2_BUCKET", "buku-uji");
+        await expect(rebuildPublication(workId, "uji")).rejects.toThrow("belum lengkap");
+
+        useR2();
+        expect((await rebuildPublication(workId, "uji")).ok).toBe(true);
+        const pub = (await getPublication(workId))!;
+        expect(pub).toMatchObject({ version: 2, epub_bytes: epub.length, pdf_bytes: pdf.length });
+        expect(await one(`select epub, pdf from publications where work_id = $1`, [workId])).toEqual({ epub: null, pdf: null });
+        expect((await read(workId, "epub")).equals(epub)).toBe(true);
+        expect((await read(workId, "pdf")).equals(pdf)).toBe(true);
+        expect(bucket.size).toBe(2);
+
+        broken = "PUT"; // the EPUB uploads, the PDF fails
+        await expect(rebuildPublication(workId, "uji")).rejects.toThrow("R2 membalas HTTP 403");
+        expect((await getPublication(workId))!.epub_key).toBe(pub.epub_key);
+        expect(bucket.size).toBe(2);
+
+        broken = "";
+        expect((await rebuildPublication(workId, "uji")).ok).toBe(true);
+        expect((await getPublication(workId))!.epub_key).not.toBe(pub.epub_key);
+        expect(bucket.size).toBe(2); // the previous edition was cleaned up
+
+        expect(await unpublishWork(workId, "uji")).toEqual({ ok: true, filesLeft: [] });
+        expect(bucket.size).toBe(0);
+        expect(await getPublication(workId)).toBeNull();
+
+        expect((await publishWork(workId, { by: "uji" })).ok).toBe(true);
+        broken = "DELETE";
+        const left = await unpublishWork(workId, "uji");
+        expect(left.ok).toBe(true);
+        expect(left.filesLeft).toHaveLength(2);
+        expect(await getPublication(workId)).toBeNull();
+      } finally {
+        server.close();
+      }
+    }, 60_000);
+  });
+
+  it("has row level security on every table", async (ctx) => {
+    if (!dbAvailable) return ctx.skip();
+    expect(await q(`select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity`)).toEqual([]);
   });
 
   it("rejects claims without licence acceptance and invalid single selections", async (ctx) => {
