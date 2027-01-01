@@ -60,6 +60,16 @@ describe("saved pages", () => {
     expect(await t.get("/faq")).toBe("baru");
   });
 
+  it("answers every missing page from one saved copy, still as 404", async () => {
+    const t = setup();
+    Object.assign(t.app, { status: 404, text: "tidak ada" });
+    expect(await t.get("/wp-login.php")).toBe("tidak ada");
+    expect(await t.get("/lain?x=1")).toBe("tidak ada");
+    expect(t.seen).toHaveLength(1);
+    const again = await servePage(new Request("https://situs.test/x"), t.env, { waitUntil: () => {} }, async () => new Response("?"));
+    expect(again!.status).toBe(404);
+  });
+
   it("leaves admin, API calls and personal links to the app", async () => {
     const t = setup();
     for (const p of ["/admin", "/api/search?q=a", "/patungan?buku=1", "/api/download/x/epub"]) expect(await t.get(p)).toBeNull();

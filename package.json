@@ -15,7 +15,7 @@
     "jobs": "bun scripts/jobs.ts",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf:deploy": "opennextjs-cloudflare build && CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://x:x@127.0.0.1:1/x opennextjs-cloudflare deploy",
     "db:up": "bun scripts/db-server.ts",
     "db:migrate": "bun scripts/db-migrate.ts",
     "db:reset": "bun scripts/db-reset.ts",
