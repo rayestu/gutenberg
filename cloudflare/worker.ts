@@ -12,7 +12,9 @@ export default {
     const render = (r: Request): Promise<Response> => handler.fetch(r, env, ctx);
     if (req.method === "POST" && pathname === "/admin") {
       const res = await render(req);
-      await dropSavedPages(env).catch((err) => console.error("[halaman] cap", String(err)));
+      // Accepted actions go back to /admin?msg=…; visitors without a login are sent elsewhere.
+      const to = res.headers.get("x-action-redirect") ?? res.headers.get("location") ?? "";
+      if (to.includes("/admin?msg=")) await dropSavedPages(env).catch((err) => console.error("[halaman] cap", String(err)));
       return res;
     }
     return (await servePage(req, env, ctx, render)) ?? render(req);
