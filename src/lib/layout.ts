@@ -263,6 +263,8 @@ function dropImprint(paras: Para[], book: BookData, first: number): Para[] {
     if (t.length > 200) return true;
     const s = plain(t);
     if (!s || s === "by" || (book.work.language === "nl" && /^(?:door|van|een|roman|oorspronkelijkeroman)$/.test(s)) || title.startsWith(s) || s.startsWith(title)) return false;
+    // Dutch title pages are set one or two words to a line; the linking -s- varies (Handel(s)maatschappij).
+    if (book.work.language === "nl" && t === t.toUpperCase() && (t.trim() === "OF DE" || (s.length > 3 && title.replace(/s/g, "").includes(s.replace(/s/g, ""))))) return false;
     if (surname && s.includes(surname) && t.length < 80) return false;
     return !isImprintLine(t, book) && !/^\W*(?:1[5-9]|20)\d\d\W*$/.test(t);
   });
@@ -286,6 +288,10 @@ export function layoutBook(book: BookData): Section[] {
   const firstProse = paras.findIndex((p) => isProse(p.src) && !isImprintLine(p.src, book));
   let first = paras.findIndex((p) => opens(p));
   if (first < 0 || (firstProse >= 0 && firstProse < first)) first = Math.max(0, firstProse);
+  if (book.work.language === "nl") {
+    const chapter = paras.findIndex((p) => ["numbered", "named"].includes(kindOf(p)?.type ?? ""));
+    if (chapter > first && chapter < 60) first = chapter;
+  }
   paras = dropImprint(paras, book, first);
 
   // Which headings open a section depends on what the book has.
