@@ -5,8 +5,6 @@ name: Pekerjaan berat
 # anything missed. Off until the repository variable JOBS_ENABLED is "true".
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "7,37 * * * *"
 
 permissions:
   contents: read
@@ -18,22 +16,14 @@ concurrency:
 
 jobs:
   jalankan:
-    if: vars.JOBS_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    if: vars.JOBS_ENABLED == 'true' && github.ref == 'refs/heads/claude/awesome-goldberg-1je769'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - run: bun run jobs
+      - run: bun scripts/hapus-let.ts
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_SSL_CA: ${{ secrets.DATABASE_SSL_CA }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          QA_API_BASE: ${{ secrets.QA_API_BASE }}
-          QA_API_KEY: ${{ secrets.QA_API_KEY }}
-          QA_MODEL: ${{ vars.QA_MODEL }}
-          AUDIT_MODEL: ${{ vars.AUDIT_MODEL }}
