@@ -308,8 +308,12 @@ export async function getGenreCounts(): Promise<Array<{ slug: string; name: stri
 }
 
 /** Published books, newest first (home page + profile). */
-export async function listPublished(limit = 8): Promise<WorkCard[]> {
-  const rows = await q<RawCard>(`${CARD_SELECT} where w.status = 'published' and w.language in ('en','id') order by p.published_at desc nulls last, w.id asc limit ${limit}`);
+/** Published books readers look for most, by Project Gutenberg download rank. */
+export async function listPopularPublished(limit = 6): Promise<WorkCard[]> {
+  const rows = await q<RawCard>(
+    `${CARD_SELECT} where w.status = 'published' and w.language in ('en','id')
+     order by w.popularity_rank asc nulls last, w.curated_order asc nulls last, w.id asc limit ${limit}`,
+  );
   return rows.map(mapCard);
 }
 

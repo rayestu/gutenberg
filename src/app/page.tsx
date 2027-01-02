@@ -1,26 +1,19 @@
 import Link from "@/components/Link";
-import { getGenreCounts, getStats, listCuratedQueue, listPublished } from "@/lib/catalogue";
-import { BookRow, ProgressBar, StatusBadge } from "@/components/BookBits";
+import { getGenreCounts, getStats, listCuratedQueue, listPopularPublished } from "@/lib/catalogue";
+import { ProgressBar, StatusBadge } from "@/components/BookBits";
 import { BookCover } from "@/components/BookCover";
-import { formatNumber } from "@/lib/format";
+import { estimateWork, formatNumber } from "@/lib/format";
 import { CTA_LABEL } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [stats, published, queue, genres] = await Promise.all([
+  const [stats, popular, queue, genres] = await Promise.all([
     getStats(),
-    listPublished(6),
-    listCuratedQueue(8),
+    listPopularPublished(6),
+    listCuratedQueue(6),
     getGenreCounts(),
   ]);
-
-  const shelfSeen = new Set<number>();
-  const shelf = [...published, ...queue].filter((w) => {
-    if (shelfSeen.has(w.id)) return false;
-    shelfSeen.add(w.id);
-    return true;
-  }).slice(0, 6);
 
   return (
     <>
@@ -60,98 +53,81 @@ export default async function HomePage() {
             max={stats.curated || 100}
             label={`Gelombang pertama: ${stats.curatedPublished} dari ${stats.curated || 100} buku pilihan terbit`}
           />
-          <div className="stat-row">
-            <div className="stat">
-              <span className="num">{formatNumber(stats.eligible)}</span>
-              <span className="lbl">Buku yang boleh diterjemahkan</span>
-            </div>
-            <div className="stat">
-              <span className="num">{formatNumber(stats.inProgress)}</span>
-              <span className="lbl">Sedang diterjemahkan</span>
-            </div>
-            <div className="stat">
-              <span className="num">{formatNumber(stats.published)}</span>
-              <span className="lbl">Sudah terbit</span>
-            </div>
-          </div>
-          <p className="small muted" style={{ marginTop: -8 }}>
-            Kami hanya menghitung buku yang aman diterbitkan di Indonesia: semua penulis, penerjemah, dan ilustratornya sudah
-            wafat paling lambat {stats.threshold}. Semua terjemahan dibuat oleh AI dan diperiksa otomatis sebelum terbit.{" "}
-            <Link href="/faq#jumlah">Kenapa bukan 80 ribu?</Link>
+          <ul className="stat-line">
+            <li><strong>{formatNumber(stats.published)}</strong> sudah terbit</li>
+            <li><strong>{formatNumber(stats.inProgress)}</strong> sedang diterjemahkan</li>
+            <li><strong>{formatNumber(stats.eligible)}</strong> boleh diterjemahkan</li>
+          </ul>
+          <p className="small muted mb0">
+            Terjemahan dibuat oleh AI dan diperiksa otomatis sebelum terbit.{" "}
+            <Link href="/faq#jumlah">Kenapa bukan 80 ribu buku?</Link>
           </p>
         </div>
 
-        {shelf.length ? (
-          <div className="section">
-            <h2 className="section-title">
-              Baru terbit &amp; antrean berikutnya
-              <Link className="more" href="/katalog">
-                Lihat katalog →
-              </Link>
-            </h2>
-            <div className="cover-shelf">
-              {shelf.map((w) => {
+        <div className="section">
+          <h2 className="section-title">
+            Paling populer
+            <Link className="more" href="/katalog?status=terbit&sort=populer">
+              Semua buku terbit →
+            </Link>
+          </h2>
+          {popular.length ? (
+            <ul className="cover-shelf">
+              {popular.map((w) => {
                 const t = w.officialTitle || w.title;
                 return (
-                  <Link key={w.id} href={`/buku/${w.slug}`} className="shelf-card">
-                    <BookCover id={w.id} title={t} author={w.author} primaryGenre={w.primaryGenre} size="md" />
-                    <span className="shelf-title">{t}</span>
-                    <StatusBadge status={w.status} label={w.statusLabel} />
-                    {w.status === "published" && w.creditLine ? (
-                      <span className="shelf-credit">{w.creditLine}</span>
-                    ) : w.worker ? (
-                      <span className="shelf-meta">oleh {w.worker}</span>
-                    ) : (
-                      <span className="shelf-credit pending">Belum diterjemahkan</span>
-                    )}
-                  </Link>
+                  <li key={w.id}>
+                    <Link href={`/buku/${w.slug}`} className="shelf-card">
+                      <BookCover id={w.id} title={t} author={w.author} primaryGenre={w.primaryGenre} size="md" />
+                      <span className="shelf-title">{t}</span>
+                    </Link>
+                  </li>
                 );
               })}
+            </ul>
+          ) : (
+            <div className="panel soft">
+              <p className="mb0">
+                Belum ada buku yang terbit. Pilih satu buku dan jadilah kontributor pertama yang menyelesaikannya.
+              </p>
             </div>
-          </div>
-        ) : null}
+          )}
+        </div>
 
-        <div className="section two-col">
-          <div>
-            <h2 className="section-title">
-              Baru terbit
-              <Link className="more" href="/katalog?status=terbit&sort=terbaru">
-                Lihat semua buku terbit →
-              </Link>
-            </h2>
-            {published.length ? (
-              <ul className="book-list">
-                {published.map((w) => (
-                  <BookRow key={w.id} card={w} showDetailButton={false} />
-                ))}
-              </ul>
-            ) : (
-              <div className="panel soft">
-                <p className="mb0">
-                  Belum ada buku yang terbit. Pilih satu buku dan jadilah kontributor pertama yang menyelesaikannya.
-                </p>
-              </div>
-            )}
-          </div>
-          <div>
-            <h2 className="section-title">
-              Antrean berikutnya
-              <Link className="more" href="/katalog?sort=populer">
-                Lihat semua pilihan →
-              </Link>
-            </h2>
-            {queue.length ? (
-              <ul className="book-list">
-                {queue.map((w) => (
-                  <BookRow key={w.id} card={w} showDetailButton />
-                ))}
-              </ul>
-            ) : (
-              <div className="panel soft">
-                <p className="mb0">Antrean sedang kosong. Lihat katalog lengkap untuk memilih buku lain.</p>
-              </div>
-            )}
-          </div>
+        <div className="section">
+          <h2 className="section-title">
+            Bantu terjemahkan berikutnya
+            <Link className="more" href="/patungan">
+              Lihat semua →
+            </Link>
+          </h2>
+          {queue.length ? (
+            <ul className="queue-list">
+              {queue.map((w) => {
+                const t = w.officialTitle || w.title;
+                return (
+                  <li key={w.id}>
+                    <Link href={`/buku/${w.slug}`} className="queue-row">
+                      <BookCover id={w.id} title={t} author={w.author} primaryGenre={w.primaryGenre} size="sm" />
+                      <span className="queue-main">
+                        <span className="shelf-title">{t}</span>
+                        <span className="queue-meta">
+                          {w.author}
+                          {w.chunkCount ? ` · ${estimateWork(w.chunkCount).timeLabel}` : ""}
+                        </span>
+                        {w.selectable ? null : <StatusBadge status={w.status} label={w.statusLabel} />}
+                      </span>
+                      <span className="queue-go" aria-hidden="true">→</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="panel soft">
+              <p className="mb0">Antrean sedang kosong. Lihat katalog lengkap untuk memilih buku lain.</p>
+            </div>
+          )}
         </div>
 
         <div className="section">
