@@ -1,4 +1,5 @@
 import { RANDOM_POOL } from "./limits";
+import { NUSANTARA } from "./nusantara";
 import { q, one } from "./db";
 import { displayAuthor } from "./bookdata";
 import { yearLabel } from "./format";
@@ -10,6 +11,8 @@ export interface WorkCard {
   slug: string;
   title: string;
   officialTitle: string | null;
+  /** Language of the source text: "en", "id" or "nl". */
+  language: string;
   authorText: string;
   author: string;
   status: string;
@@ -44,6 +47,7 @@ interface RawCard {
   id: number;
   slug: string;
   title: string;
+  language: string;
   official_title: string | null;
   author_text: string;
   status: string;
@@ -74,7 +78,7 @@ interface RawCard {
 }
 
 const CARD_SELECT = `
-select w.id, w.slug, w.title, w.author_text, w.status, w.rights_status, w.rights_reason,
+select w.id, w.slug, w.title, w.language, w.author_text, w.status, w.rights_status, w.rights_reason,
        w.genres, w.primary_genre, w.original_year, w.original_year_label, w.word_count, w.chunk_count, w.token_estimate,
        w.curated, w.curated_order, w.popularity_rank, w.description,
        e.gutenberg_id,
@@ -132,6 +136,7 @@ function mapCard(r: RawCard): WorkCard {
     slug: r.slug,
     title: r.title,
     officialTitle: r.official_title,
+    language: r.language,
     authorText: r.author_text,
     author: displayAuthor(r.author_text),
     status: r.status,
@@ -171,6 +176,8 @@ export interface CatalogueParams {
   page?: number;
   perPage?: number;
   curatedOnly?: boolean;
+  /** "nusantara": only books about Indonesia, in shelf order. */
+  collection?: string;
   includeIneligible?: boolean;
 }
 
@@ -191,15 +198,22 @@ export async function searchCatalogue(params: CatalogueParams): Promise<{ items:
   const where: string[] = [];
   const args: unknown[] = [];
   if (!params.includeIneligible) where.push(`w.rights_status = 'eligible'`);
-  where.push(`w.language in ('en','id')`);
+  where.push(`w.language in ('en','id','nl')`);
   if (params.curatedOnly) where.push(`w.curated = true`);
+  args.push(NUSANTARA);
+  const shelf = `(select e2.work_id from editions e2 where e2.gutenberg_id = any($${args.length}::int[]))`;
+  const nusantara = params.collection === "nusantara";
+  if (nusantara) where.push(`w.id in ${shelf}`);
   const rawQ = (params.q || "").trim();
+  // The list is sent even when no clause uses it, so Postgres needs its type.
+  if (!nusantara && !rawQ) where.push(`$${args.length}::int[] is not null`);
   if (rawQ) {
     const tokens = rawQ.split(/\s+/).filter(Boolean).slice(0, 6);
     for (const t of tokens) {
       args.push(likePattern(t));
       const n = args.length;
-      where.push(`(w.title ilike $${n} or w.author_text ilike $${n} or exists (select 1 from official_titles ot where ot.work_id = w.id and ot.title ilike $${n}))`);
+      where.push(`(w.title ilike $${n} or w.author_text ilike $${n} or exists (select 1 from official_titles ot where ot.work_id = w.id and ot.title ilike $${n})
+        or (w.id in ${shelf} and concat_ws(' ', w.description, array_to_string(w.subjects, ' ')) ilike $${n}))`);
     }
   }
   if (params.genre) {
@@ -213,7 +227,10 @@ export async function searchCatalogue(params: CatalogueParams): Promise<{ items:
   else if (status === "menunggu") where.push(`w.status = 'needs_review'`);
 
   const whereSql = where.length ? `where ${where.join(" and ")}` : "";
-  const sortSql = SORT_SQL[params.sort || "populer"] ?? SORT_SQL.populer;
+  const sortSql =
+    nusantara && (params.sort || "populer") === "populer"
+      ? "array_position($1::int[], e.gutenberg_id) asc nulls last, w.id asc"
+      : SORT_SQL[params.sort || "populer"] ?? SORT_SQL.populer;
 
   const totalRow = await one<{ n: number }>(
     `select count(*)::int as n from works w ${whereSql}`,
@@ -238,7 +255,7 @@ export async function listRandomAvailable(limit: number): Promise<WorkCard[]> {
     `${CARD_SELECT} where w.id in (
        select p.id from (
          select w.id from works w
-          where w.rights_status = 'eligible' and w.language in ('en','id') and w.status = 'available'
+          where w.rights_status = 'eligible' and w.language in ('en','id','nl') and w.status = 'available'
           order by ${SORT_SQL.populer} limit ${RANDOM_POOL}
        ) p order by random() limit $1
      ) order by random()`,
@@ -273,17 +290,17 @@ export async function getStats() {
     error_rate: number | null;
   }>(`
     select
-      (select count(*)::int from works where language in ('en','id')) as total_works,
-      (select count(*)::int from works where rights_status = 'eligible' and language in ('en','id')) as eligible,
-      (select count(*)::int from works where rights_status = 'needs_review' and language in ('en','id')) as needs_review,
-      (select count(*)::int from works where rights_status = 'ineligible' and language in ('en','id')) as ineligible,
-      (select count(*)::int from works where curated and language in ('en','id')) as curated,
-      (select count(*)::int from works where curated and status = 'published' and language in ('en','id')) as curated_published,
-      (select count(*)::int from works where status = 'published' and language in ('en','id')) as published,
-      (select count(*)::int from works where status in ('claimed','in_progress','qa') and language in ('en','id')) as in_progress,
-      (select count(*)::int from works where status = 'qa' and language in ('en','id')) as qa,
-      (select count(*)::int from works where status = 'available' and language in ('en','id')) as available,
-      (select count(*)::int from editions e join works w on w.id = e.work_id where w.language in ('en','id')) as editions,
+      (select count(*)::int from works where language in ('en','id','nl')) as total_works,
+      (select count(*)::int from works where rights_status = 'eligible' and language in ('en','id','nl')) as eligible,
+      (select count(*)::int from works where rights_status = 'needs_review' and language in ('en','id','nl')) as needs_review,
+      (select count(*)::int from works where rights_status = 'ineligible' and language in ('en','id','nl')) as ineligible,
+      (select count(*)::int from works where curated and language in ('en','id','nl')) as curated,
+      (select count(*)::int from works where curated and status = 'published' and language in ('en','id','nl')) as curated_published,
+      (select count(*)::int from works where status = 'published' and language in ('en','id','nl')) as published,
+      (select count(*)::int from works where status in ('claimed','in_progress','qa') and language in ('en','id','nl')) as in_progress,
+      (select count(*)::int from works where status = 'qa' and language in ('en','id','nl')) as qa,
+      (select count(*)::int from works where status = 'available' and language in ('en','id','nl')) as available,
+      (select count(*)::int from editions e join works w on w.id = e.work_id where w.language in ('en','id','nl')) as editions,
       (select round(100.0 * count(*) filter (where status = 'rejected') / nullif(count(*), 0)::numeric, 1)::float from chunk_submissions where submitted_at > now() - interval '7 days') as error_rate
   `);
   const meta = await one<{ value: { year?: number; threshold?: number } }>(`select value from meta where key = 'catalogue_stats'`);
@@ -310,7 +327,7 @@ export async function getGenreCounts(): Promise<Array<{ slug: string; name: stri
     `select primary_genre, count(*)::int as n,
             count(*) filter (where curated)::int as curated,
             count(*) filter (where status = 'published')::int as published
-       from works where rights_status = 'eligible' and language in ('en','id') and primary_genre is not null
+       from works where rights_status = 'eligible' and language in ('en','id','nl') and primary_genre is not null
       group by primary_genre`,
   );
   const by = new Map(rows.map((r) => [r.primary_genre, r]));
@@ -328,7 +345,7 @@ export async function getGenreCounts(): Promise<Array<{ slug: string; name: stri
 /** Published books readers look for most, by Project Gutenberg download rank. */
 export async function listPopularPublished(limit = 6): Promise<WorkCard[]> {
   const rows = await q<RawCard>(
-    `${CARD_SELECT} where w.status = 'published' and w.language in ('en','id')
+    `${CARD_SELECT} where w.status = 'published' and w.language in ('en','id','nl')
      order by w.popularity_rank asc nulls last, w.curated_order asc nulls last, w.id asc limit ${limit}`,
   );
   return rows.map(mapCard);
@@ -337,7 +354,7 @@ export async function listPopularPublished(limit = 6): Promise<WorkCard[]> {
 /** Curated queue: curated, eligible, not yet published, ordered by curated order. */
 export async function listCuratedQueue(limit = 10, excludePublished = true): Promise<WorkCard[]> {
   const rows = await q<RawCard>(
-    `${CARD_SELECT} where w.curated and w.rights_status = 'eligible' and w.language in ('en','id') ${excludePublished ? "and w.status <> 'published'" : ""}
+    `${CARD_SELECT} where w.curated and w.rights_status = 'eligible' and w.language in ('en','id','nl') ${excludePublished ? "and w.status <> 'published'" : ""}
      order by w.curated_order asc nulls last, w.id asc limit ${limit}`,
   );
   return rows.map(mapCard);

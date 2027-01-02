@@ -22,6 +22,7 @@ export interface PickItem {
   tokenEstimate: number | null;
   wordCount: number | null;
   genre: string | null;
+  language: string;
 }
 
 type Mode = "single" | "multi";
@@ -68,6 +69,7 @@ function displayTitle(it: { officialTitle?: string | null; title: string }): str
 export function ClaimWizard({
   initialSelected = [],
   initialMode = "single",
+  initialNusantara = false,
   initialResults = [],
   initialTotal = 0,
   mcpUrl,
@@ -75,6 +77,7 @@ export function ClaimWizard({
 }: {
   initialSelected?: PickItem[];
   initialMode?: Mode;
+  initialNusantara?: boolean;
   initialResults?: PickItem[];
   initialTotal?: number;
   mcpUrl: string;
@@ -85,6 +88,7 @@ export function ClaimWizard({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PickItem[]>(Array.isArray(initialResults) ? initialResults : []);
   const [total, setTotal] = useState(Number.isFinite(initialTotal) ? initialTotal : 0);
+  const [nusantara, setNusantara] = useState(initialNusantara);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [route, setRoute] = useState<Route>("mcp");
@@ -106,7 +110,7 @@ export function ClaimWizard({
     setSearching(true);
     setSearchError(null);
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&status=tersedia&limit=14`, { cache: "no-store" });
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&status=tersedia&limit=14${nusantara ? "&koleksi=nusantara" : ""}`, { cache: "no-store" });
       const data = await res.json();
       if (seq !== reqSeq.current) return;
       if (!res.ok || !data.ok) {
@@ -123,7 +127,7 @@ export function ClaimWizard({
     } finally {
       if (seq === reqSeq.current) setSearching(false);
     }
-  }, []);
+  }, [nusantara]);
 
   useEffect(() => {
     const t = setTimeout(() => runSearch(query.trim()), query ? 220 : 0);
@@ -442,6 +446,10 @@ export function ClaimWizard({
                   autoComplete="off"
                 />
               </label>
+              <label className="check">
+                <input type="checkbox" checked={nusantara} onChange={(e) => setNusantara(e.target.checked)} />
+                <span>Hanya buku tentang Indonesia</span>
+              </label>
               <div className="pick-list" aria-busy={searching}>
                 {searchError ? (
                   <div className="error-box" style={{ margin: 8 }}>
@@ -473,6 +481,7 @@ export function ClaimWizard({
                         <div className="p-sub">
                           {it.author}
                           {it.genre ? ` · ${it.genre}` : ""}
+                          {it.language === "nl" ? " · dari bahasa Belanda" : ""}
                           {it.chunkCount
                             ? ` · ${it.chunkCount} bagian, ± ${formatNum(it.tokenEstimate ?? it.chunkCount * 4500)} token`
                             : ""}
@@ -499,7 +508,9 @@ export function ClaimWizard({
               <p className="small muted" style={{ margin: "4px 0 0" }}>
                 {query.trim()
                   ? `${formatNum(total)} buku tersedia yang cocok.`
-                  : `Ini buku terpopuler yang masih tersedia. Ketik untuk mencari di ${formatNum(total)} buku.`}
+                  : nusantara
+                    ? `${formatNum(total)} buku tentang Indonesia yang masih tersedia.`
+                    : `Ini buku terpopuler yang masih tersedia. Ketik untuk mencari di ${formatNum(total)} buku.`}
               </p>
             </section>
 

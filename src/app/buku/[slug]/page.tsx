@@ -250,6 +250,7 @@ export default async function BookDetailPage({ params }: { params: Promise<Param
                     <tr>
                       <th>Sumber teks</th>
                       <td>
+                        {card.language === "nl" ? "Teks asli bahasa Belanda, " : null}
                         <a href={`https://www.gutenberg.org/ebooks/${card.gutenbergId}`} rel="noopener noreferrer" target="_blank">
                           Project Gutenberg ebook #{card.gutenbergId}
                         </a>{" "}

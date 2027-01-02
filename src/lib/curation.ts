@@ -133,6 +133,32 @@ export const CURATED: number[] = [
 
 /** Short Indonesian descriptions (editorial blurbs) for curated works. */
 export const DESCRIPTIONS: Record<number, string> = {
+  // --- Nusantara (judul aslinya Belanda) ---
+  35220: "Surat-surat Raden Ajeng Kartini kepada sahabat-sahabatnya, 1899–1904: tentang pingitan, pendidikan perempuan, dan cita-cita bagi bangsanya. Diterjemahkan dari teks asli Belanda.",
+  11024: "Max Havelaar, pejabat Belanda di Lebak, Banten, menentang penindasan rakyat di bawah tanam paksa. Di dalamnya ada kisah Saijah dan Adinda. Novel yang mengguncang Belanda.",
+  67219: "Residen Van Oudijck percaya pada akal dan kekuasaan, sampai kejadian ganjil mengguncang rumahnya di Jawa. Novel Couperus tentang rapuhnya kekuasaan kolonial.",
+  66167: "Roman sejarah Melati van Java tentang Untung Surapati, budak yang melawan VOC dan menjadi penguasa di Jawa Timur.",
+  65832: "Nasib Dalima, seorang pengasuh di Jawa, terjerat dalam perdagangan candu yang menguntungkan pemerintah kolonial. Roman yang ditulis untuk menggugat bisnis opium.",
+  45017: "Roman karya E. F. E. Douwes Dekker, tokoh pergerakan yang kelak bernama Danudirja Setiabudi, tentang petani Jawa berhadapan dengan perkebunan dan dividen.",
+  18016: "Letusan Krakatau 1883 dan akibatnya, ditulis oleh seorang insinyur Belanda.",
+  65660: "Brosur J. van den Brand yang membongkar perlakuan terhadap kuli kontrak di perkebunan Deli, Sumatra Timur.",
+  65681: "Lanjutan brosur Van den Brand tentang kuli kontrak di Deli, Sumatra Timur.",
+  52477: "Franz Junghuhn, penjelajah dan naturalis, menulis tentang pedalaman Jawa, penduduknya, alamnya, dan agama dalam bentuk kisah dan percakapan.",
+  54810: "Snouck Hurgronje, penasihat pemerintah kolonial, tentang Islam dan kebijakan Belanda di Hindia. Sumber penting untuk memahami cara pandang penjajah.",
+  41060: "Surat-surat satir Multatuli, disertai tulisannya tentang kerja bebas di Hindia Belanda.",
+  64987: "Cerita-cerita tentang kehidupan perempuan desa di Jawa karya Marie Ovink-Soer, sahabat dan teman surat-menyurat Kartini.",
+  28259: "Catatan Augusta de Wit tentang alam dan manusia di Hindia Belanda.",
+  50638: "Cerita Augusta de Wit tentang perjumpaan seorang Belanda dengan pemain suling di desa Jawa.",
+  74781: "Cerita-cerita Augusta de Wit yang berlatar Hindia Belanda.",
+  66666: "Roman P. A. Daum tentang cinta, iri hati, dan guna-guna di kalangan Eropa di Hindia Belanda.",
+  67307: "Roman P. A. Daum berlatar masyarakat Hindia Belanda abad ke-19.",
+  69040: "Roman P. A. Daum tentang naik-turunnya nasib keluarga Eropa di Hindia Belanda abad ke-19.",
+  43704: "Cerita sejarah Pieter Louwerse tentang penanaman kekuasaan Belanda di Sulawesi, dari sudut pandang Belanda.",
+  67054: "Kisah perjalanan Perelaer menembus Kalimantan dari selatan ke utara, di tengah masyarakat Dayak.",
+  73896: "Kisah dan legenda tentang manusia dan harimau, dikumpulkan oleh pejabat kolonial L. C. Westenenk.",
+  48449: "Esai dan catatan perjalanan Henri Borel di Hindia Belanda dan Singapura.",
+  23862: "Tulisan tahun 1908 tentang Merauke dan penjelajahan Papua bagian selatan.",
+  67013: "Sketsa kehidupan tentara kolonial di Hindia Belanda oleh August Prell.",
   1342: "Elizabeth Bennet dan Mr. Darcy dalam komedi kelas sosial paling terkenal dalam sastra Inggris: kesombongan bertemu prasangka, dan cinta tumbuh di antara keduanya.",
   11: "Alice jatuh ke lubang kelinci dan masuk ke dunia ajaib penuh makhluk aneh, permainan kata, dan logika yang terbalik. Dongeng Carroll yang jenaka sekaligus nakal.",
   84: "Victor Frankenstein menciptakan makhluk hidup dari potongan tubuh, lalu meninggalkannya. Kisah gotik tentang ambisi, kesepian, dan tanggung jawab seorang pencipta.",
@@ -243,6 +269,14 @@ export const DESCRIPTIONS: Record<number, string> = {
  * `bun run curation`.
  */
 export const ORIGINAL_YEARS: Record<number, { year: number; label?: string }> = {
+  35220: { year: 1911 }, // Door duisternis tot licht
+  11024: { year: 1860 }, // Max Havelaar
+  67219: { year: 1900 }, // De stille kracht
+  65832: { year: 1886 }, // Baboe Dalima
+  65660: { year: 1902 }, // De millioenen uit Deli
+  49843: { year: 1817 }, // The History of Java
+  16768: { year: 1783 }, // The History of Sumatra
+  2539: { year: 1869 },
   1342: { year: 1813 },
   11: { year: 1865 },
   84: { year: 1818 },
@@ -354,6 +388,19 @@ export interface OfficialTitleSeed {
   notes?: string;
 }
 export const OFFICIAL_TITLES: OfficialTitleSeed[] = [
+  {
+    gutenbergId: 35220,
+    title: "Habis Gelap Terbitlah Terang",
+    source: "Judul terbitan Balai Pustaka",
+    sourceUrl: "https://id.wikipedia.org/wiki/Habis_Gelap_Terbitlah_Terang",
+    notes: "Judul Indonesia yang dikenal luas. Terjemahan di situs ini baru, dari teks Belanda.",
+  },
+  {
+    gutenbergId: 11024,
+    title: "Max Havelaar",
+    source: "Judul edisi Indonesia yang beredar",
+    notes: "Terjemahan di situs ini baru, dari teks Belanda.",
+  },
   {
     gutenbergId: 1952,
     title: "Kertas Dinding Kuning",

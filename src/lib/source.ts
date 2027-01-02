@@ -70,8 +70,8 @@ export interface PreparedSource {
  * work is left untouched (chunks are immutable once claims may reference them).
  */
 export async function prepareWorkSource(workId: number): Promise<PreparedSource> {
-  const work = await one<{ id: number; title: string; status: string; gutenberg_id: number; chunk_count: number | null }>(
-    `select w.id, w.title, w.status, e.gutenberg_id, w.chunk_count
+  const work = await one<{ id: number; title: string; language: string; status: string; gutenberg_id: number; chunk_count: number | null }>(
+    `select w.id, w.title, w.language, w.status, e.gutenberg_id, w.chunk_count
        from works w join editions e on e.work_id = w.id and e.is_primary
       where w.id = $1`,
     [workId],
@@ -96,10 +96,10 @@ export async function prepareWorkSource(workId: number): Promise<PreparedSource>
 
   const raw = await fetchGutenbergText(work.gutenberg_id);
   const stripped = stripGutenbergBoilerplate(raw);
-  const paragraphs = parseParagraphs(stripped.text);
+  const paragraphs = parseParagraphs(stripped.text, work.language);
   if (paragraphs.length === 0) throw new Error(`No paragraphs parsed for work ${workId} (pg ${work.gutenberg_id})`);
   const drafts = chunkParagraphs(paragraphs);
-  const glossary = buildGlossary(paragraphs, work.title);
+  const glossary = buildGlossary(paragraphs, work.title, work.language);
   const fullText = paragraphs.map((p) => p.text).join("\n\n");
   const words = countWords(fullText);
   const tokens = estimateTokens(fullText);

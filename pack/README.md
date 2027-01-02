@@ -96,5 +96,5 @@ Kode klaim adalah rahasia dan tidak pernah masuk ke PR. `next` menyimpannya di `
 | `missing_paragraph` / `out_of_order` | Jumlah/id/urutan paragraf tidak sama dengan sumber. Mulai lagi dari template. |
 | `glossary_mismatch` | Padanan glosarium tidak dipakai persis. Perbaiki nama/istilah. |
 | `number_mismatch` | Angka dari sumber hilang di terjemahan. |
-| `not_indonesian` | Teks masih terdeteksi bahasa Inggris. Terjemahkan seluruhnya. |
+| `not_indonesian` | Teks masih terdeteksi berbahasa sumber (Inggris atau Belanda). Terjemahkan seluruhnya. |
 | `refusal_or_meta` | Ada kalimat penolakan, catatan model, atau pagar kode markdown. Keluarkan hanya terjemahan. |

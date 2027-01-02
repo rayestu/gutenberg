@@ -1,7 +1,8 @@
 // Turns an assembled translation into the sections a reader sees. Chunks are
 // work units for the translators and may start or end anywhere, so chapters are
-// found in the paragraphs themselves, by their English source text.
+// found in the paragraphs themselves, by their source text (Dutch headings are read as English ones).
 import type { BookData } from "./bookdata";
+import { DUTCH_IMPRINT_RE, englishHeading } from "./dutch";
 
 export interface Block {
   kind: "text" | "subheading" | "center";
@@ -37,7 +38,7 @@ const ROMAN_RE = /^(?=.)C{0,3}(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/;
 const NAMED_RE = /^(?:(?:the\s+)?(?:author|translator|editor|publisher)[’']?s?[’']?\s+)?(?:preface|introduction|introductory|foreword|prologue|epilogue|conclusion|appendix|prefatory note|afterword|postscript)\b/i;
 const CONTENTS_RE = /^(?:(?:the\s+)?(?:table of\s+)?contents|(?:list of\s+)?illustrations|page)\s*[.:]?$/i;
 const END_RE = /^(?:the\s+end|finis|end)\s*[.!]?$/i;
-const PICTURE_RE = /^\[\s*(?:illustration|image|plate|frontispiece|picture|photo|map|diagram)\b/i;
+const PICTURE_RE = /^\[\s*(?:illustration|illustratie|afbeelding|image|plate|frontispiece|picture|photo|map|diagram)\b/i;
 const IMPRINT_RE = /\b(?:press|publish\w*|printed|printers?|copyright|illustrat\w+|edition|london|new york|boston|philadelphia|chicago|street|road|entered,? according|act of congress|all rights reserved|with a preface|edited by|methuen|chatto|&\s*(?:co|sons?|windus|brothers)|theatre|translated (?:by|from)|author of|etext|e-?book)\b/i;
 const CONTAINERS = new Set(["volume", "book", "part", "act"]);
 const LABELS: Record<string, string> = {
@@ -50,7 +51,7 @@ type Kind = { type: "numbered"; word: string; rest: string } | { type: "roman" }
 /** Plain-text leftovers of the source file: emphasis marks, superscripts, double hyphens. */
 export function tidy(text: string): string {
   return text
-    .replace(/\[\s*(?:illustration|ilustrasi|gambar)\b[^[\]]*\]/gi, " ")
+    .replace(/\[\s*(?:illustration|illustratie|afbeelding|ilustrasi|gambar)\b[^[\]]*\]/gi, " ")
     .replace(/\^\{([^}]*)\}/g, "$1")
     .replace(/(^|[^_])_(?!_)/g, "$1")
     .replace(/-{4,}/g, "——")
@@ -235,6 +236,8 @@ function isSubtitle(p: Para | undefined, next: Para | undefined): boolean {
   return upper >= 0.75 && (!/[.!?]$/.test(t) || (words.length >= 2 && t.length >= 12));
 }
 
+const isImprintLine = (t: string, book: BookData) => IMPRINT_RE.test(t) || (book.work.language === "nl" && DUTCH_IMPRINT_RE.test(t));
+
 /** Title, author and publisher lines of the printed book; the edition has its own title page. */
 function dropImprint(paras: Para[], book: BookData, first: number): Para[] {
   const title = plain(book.work.title);
@@ -243,27 +246,27 @@ function dropImprint(paras: Para[], book: BookData, first: number): Para[] {
     const t = p.src;
     if (t.length > 200) return true;
     const s = plain(t);
-    if (!s || s === "by" || title.startsWith(s) || s.startsWith(title)) return false;
+    if (!s || s === "by" || (book.work.language === "nl" && /^(?:door|van|een|roman|oorspronkelijkeroman)$/.test(s)) || title.startsWith(s) || s.startsWith(title)) return false;
     if (surname && s.includes(surname) && t.length < 80) return false;
-    return !IMPRINT_RE.test(t) && !/^\W*(?:1[5-9]|20)\d\d\W*$/.test(t);
+    return !isImprintLine(t, book) && !/^\W*(?:1[5-9]|20)\d\d\W*$/.test(t);
   });
   return [...keep, ...paras.slice(first)];
 }
 
 export function layoutBook(book: BookData): Section[] {
-  let paras: Para[] = book.chunks.flatMap((c) => c.paragraphs.map((p) => ({ src: p.source, tr: p.translated, heading: Boolean(p.heading) })));
+  let paras: Para[] = book.chunks.flatMap((c) => c.paragraphs.map((p) => ({ src: book.work.language === "nl" ? englishHeading(p.source) : p.source, tr: p.translated, heading: Boolean(p.heading) })));
   paras = dropContents(dropPictures(paras));
   const title = plain(book.work.title);
   const surname = plain(book.work.author.split(" ").pop() ?? "");
   const isImprint = (t: string) => {
     const s = plain(t);
-    return IMPRINT_RE.test(t) || (s.length > 3 && title.includes(s)) || s.startsWith(title) || (surname.length > 3 && s.includes(surname));
+    return isImprintLine(t, book) || (s.length > 3 && title.includes(s)) || s.startsWith(title) || (surname.length > 3 && s.includes(surname));
   };
   const opens = (p: Para) => {
     const k = kindOf(p);
     return k && !((k.type === "caps" || k.type === "listed") && isImprint(p.src));
   };
-  const firstProse = paras.findIndex((p) => isProse(p.src) && !IMPRINT_RE.test(p.src));
+  const firstProse = paras.findIndex((p) => isProse(p.src) && !isImprintLine(p.src, book));
   let first = paras.findIndex((p) => opens(p));
   if (first < 0 || (firstProse >= 0 && firstProse < first)) first = Math.max(0, firstProse);
   paras = dropImprint(paras, book, first);

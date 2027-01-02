@@ -29,6 +29,7 @@ function toPick(card: NonNullable<Awaited<ReturnType<typeof getWorkCard>>>): Pic
     tokenEstimate: card.tokenEstimate,
     wordCount: card.wordCount,
     genre: card.primaryGenreName,
+    language: card.language,
   };
 }
 
@@ -89,6 +90,7 @@ export default async function PatunganPage({
         <ClaimWizard
           initialSelected={initialSelected}
           initialMode={effectiveMode}
+          initialNusantara={sp.koleksi === "nusantara"}
           initialResults={initialResults}
           initialTotal={initialTotal}
           mcpUrl={`${appUrl()}/api/mcp`}

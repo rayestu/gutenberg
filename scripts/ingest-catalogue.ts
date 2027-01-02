@@ -6,7 +6,10 @@
 // Safe to run again: existing works keep their id, slug, chunks, claims and
 // translations. Only metadata, rights and popularity are refreshed.
 //
-// Usage: bun scripts/ingest-catalogue.ts [--refresh]
+// Sources are English and Indonesian, plus the Dutch books in nusantara.ts.
+// --only-dutch adds or refreshes just those and leaves the rest untouched.
+//
+// Usage: bun scripts/ingest-catalogue.ts [--refresh] [--only-dutch]
 import "./load-env";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -24,12 +27,14 @@ import {
 } from "../src/lib/rights";
 import { mapGenres } from "../src/lib/genres";
 import { BLOCKED } from "../src/lib/curation";
+import { DUTCH_SOURCES } from "../src/lib/nusantara";
 import { applyCuration } from "../src/lib/apply-curation";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 const CACHE = path.join(ROOT, "data/cache");
 mkdirSync(CACHE, { recursive: true });
 
+const ONLY_DUTCH = process.argv.includes("--only-dutch");
 const REFRESH = process.argv.includes("--refresh");
 const CATALOG_URL = "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv";
 const TOP_URL = "https://www.gutenberg.org/browse/scores/top";
@@ -159,7 +164,8 @@ async function main() {
     if (!title) continue;
     const authorText = (row[iAuthors] || "").replace(/\s+/g, " ").trim();
     const language = primaryLanguage(row[iLang] || "en");
-    if (language !== "en" && language !== "id") continue;
+    const dutch = language === "nl" && DUTCH_SOURCES.includes(gutenbergId);
+    if (!dutch && (ONLY_DUTCH || (language !== "en" && language !== "id"))) continue;
     const creators = parseCreators(authorText);
     const issued = row[iIssued]?.trim() || null;
     const issuedYear = issued ? Number(issued.slice(0, 4)) || null : null;
@@ -177,7 +183,8 @@ async function main() {
     };
     const primaryAuthor = creators.find((c) => c.role === "author") || creators[0];
     const authorKey = primaryAuthor ? primaryAuthor.sortName.toLowerCase().replace(/[^a-z0-9]+/g, "") : "anon";
-    const key = `${authorKey}|${normTitleForGroup(title)}`;
+    // A Dutch original stays a book of its own next to an English translation.
+    const key = `${dutch ? "nl|" : ""}${authorKey}|${normTitleForGroup(title)}`;
     const g = groups.get(key);
     if (g) g.editions.push(edition);
     else groups.set(key, { editions: [edition] });
@@ -411,10 +418,10 @@ async function main() {
         (select count(*)::int from works where rights_status='needs_review') as needs_review,
         (select count(*)::int from editions) as editions,
         (select count(*)::int from works where curated) as curated,
-        (select count(*)::int from works where language in ('en','id')) as en_id_works
+        (select count(*)::int from works where language in ('en','id','nl')) as en_id_works
     `);
     const stats = { ...statsRes.rows[0], year, threshold, ingested_at: new Date().toISOString(), top30: top30.length };
-    await client.query(
+    if (!ONLY_DUTCH) await client.query(
       `insert into meta(key, value) values ('catalogue_stats', $1)
        on conflict (key) do update set value = excluded.value, updated_at = now()`,
       [JSON.stringify(stats)],

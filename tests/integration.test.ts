@@ -12,7 +12,7 @@ import { runQaForWork } from "../src/lib/qa";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { getNextChunk, submitChunk } from "../src/lib/pipeline";
-import { getWorkCard, listRandomAvailable } from "../src/lib/catalogue";
+import { getWorkCard, listRandomAvailable, searchCatalogue } from "../src/lib/catalogue";
 import { computeCreditSnapshot } from "../src/lib/credit";
 import { buildDraft, evaluatePublishGate, getPublication, openPublicationFile, publishWork, rebuildPublication, unpublishWork } from "../src/lib/build";
 
@@ -538,6 +538,24 @@ describe("claims, leases, resume and credit (DB integration)", () => {
     const many = await listRandomAvailable(200);
     expect(many.every((w) => w.selectable)).toBe(true);
     expect(many.map((w) => w.id)).not.toContain(ids[0]);
+  });
+
+  it("lists books about Indonesia in shelf order and finds them by subject", async (ctx) => {
+    if (!dbAvailable) return ctx.skip();
+    const taken = await one<{ n: number }>(`select count(*)::int as n from editions where gutenberg_id in (11024, 67219)`);
+    if (!taken!.n) {
+      const [couperus, multatuli] = [await makeWork(1, "stille"), await makeWork(1, "havelaar")];
+      await q(`update editions set gutenberg_id = 67219 where work_id = $1`, [couperus]);
+      await q(`update editions set gutenberg_id = 11024 where work_id = $1`, [multatuli]);
+      await q(`update works set language = 'nl', subjects = array['Java (Indonesia) -- Fiction'] where id = any($1::int[])`, [[couperus, multatuli]]);
+    }
+    const shelf = await searchCatalogue({ collection: "nusantara" });
+    const ids = shelf.items.map((w) => w.gutenbergId);
+    expect(ids.indexOf(11024)).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf(11024)).toBeLessThan(ids.indexOf(67219));
+    const found = await searchCatalogue({ q: "indonesia", perPage: 100 });
+    expect(found.items.map((w) => w.gutenbergId)).toContain(11024);
+    expect((await searchCatalogue({ perPage: 1 })).total).toBeGreaterThanOrEqual(shelf.total);
   });
 
   it("has row level security on every table", async (ctx) => {

@@ -32,6 +32,7 @@ function toItem(w: WorkCard) {
     wordCount: w.wordCount,
     genre: w.primaryGenreName,
     coveredBy: w.creditName,
+    language: w.language,
   };
 }
 
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest) {
     const items = await listRandomAvailable(perPage);
     return NextResponse.json({ ok: true, total: items.length, items: items.map(toItem) });
   }
-  const res = await searchCatalogue({ q, genre, status: sp.get("status") || "semua", sort: "populer", perPage, page: 1 });
+  const res = await searchCatalogue({ q, genre, collection: sp.get("koleksi") || undefined, status: sp.get("status") || "semua", sort: "populer", perPage, page: 1 });
   return NextResponse.json({
     ok: true,
     total: res.total,

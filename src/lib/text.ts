@@ -1,4 +1,5 @@
 // Source text cleanup, paragraph parsing, chunking and glossary extraction.
+import { DUTCH_FUNCTION_WORDS, dropPrintedIndex, dutchRendering, englishHeading, isDutchNonName } from "./dutch";
 
 export interface Paragraph {
   id: string;
@@ -91,7 +92,7 @@ const LEADING_META_RE =
   /^(?:produced by|e-?text prepared|prepared by|transcribed from|this ebook|this etext|updated:|credits?:|language:|character set|encoding:|html version|text version|cover|title:|author:|release date|most recently updated|posting date|first posted|copyright|note:)/i;
 
 const DECORATIVE_RE = /^[\s*\-_=~.#•·—–|+<>]+$/;
-const ILLUSTRATION_ONLY_RE = /^\[(?:illustration|image|plate|frontispiece|picture|photo|map|diagram)[^\]]*\]$/i;
+const ILLUSTRATION_ONLY_RE = /^\[(?:illustration|illustratie|afbeelding|image|plate|frontispiece|picture|photo|map|diagram)[^\]]*\]$/i;
 
 function cleanInline(text: string): string {
   return text
@@ -118,7 +119,7 @@ export function isHeadingText(text: string): boolean {
  * paragraphs. A chapter heading drawn inside the picture stays.
  */
 export function dropIllustrations(text: string): string {
-  const open = /\[\s*(?:illustration|frontispiece)\b/gi;
+  const open = /\[\s*(?:illustration|illustratie|afbeelding|frontispiece)\b/gi;
   let out = "";
   let pos = 0;
   let m: RegExpExecArray | null;
@@ -142,7 +143,7 @@ export function dropIllustrations(text: string): string {
 }
 
 /** Parse cleaned source text into paragraphs with stable IDs. */
-export function parseParagraphs(cleanText: string): Paragraph[] {
+export function parseParagraphs(cleanText: string, language = "en"): Paragraph[] {
   const blocks = dropIllustrations(cleanText).split(/\n\s*\n+/);
   const out: Paragraph[] = [];
   let seenContent = false;
@@ -157,10 +158,10 @@ export function parseParagraphs(cleanText: string): Paragraph[] {
     out.push({
       id: `p${String(out.length + 1).padStart(4, "0")}`,
       text: joined,
-      ...(isHeadingText(joined) ? { heading: true } : {}),
+      ...(isHeadingText(language === "nl" ? englishHeading(joined) : joined) ? { heading: true } : {}),
     });
   }
-  return out;
+  return language === "nl" ? dropPrintedIndex(out) : out;
 }
 
 export interface ChunkingOptions {
@@ -221,7 +222,7 @@ const NAME_STOPWORDS = new Set(
 );
 
 /** Heuristic glossary of character/place names: kept in the original spelling. */
-export function buildGlossary(paragraphs: Paragraph[], title = ""): GlossaryEntry[] {
+export function buildGlossary(paragraphs: Paragraph[], title = "", language = "en"): GlossaryEntry[] {
   const counts = new Map<string, number>();
   const titleWords = new Set(
     title
@@ -236,7 +237,7 @@ export function buildGlossary(paragraphs: Paragraph[], title = ""): GlossaryEntr
     let m: RegExpExecArray | null;
     while ((m = re.exec(text))) {
       const word = m[2];
-      if (NAME_STOPWORDS.has(word.toLowerCase())) continue;
+      if (language === "nl" ? isDutchNonName(word) : NAME_STOPWORDS.has(word.toLowerCase())) continue;
       if (word === "Project" || word === "Gutenberg") continue;
       counts.set(word, (counts.get(word) ?? 0) + 1);
     }
@@ -250,7 +251,8 @@ export function buildGlossary(paragraphs: Paragraph[], title = ""): GlossaryEntr
     // ("Adventures", "Yellow", "Wallpaper") are not forced to stay English.
     if (n < 3 && !(titleWords.has(word) && n >= 1)) continue;
     if (n < 1) continue;
-    entries.push({ term: word, rendering: word, kind: "character", notes: "Nama dipertahankan sesuai aslinya" });
+    const rendering = language === "nl" ? dutchRendering(word) : word;
+    entries.push({ term: word, rendering, kind: "character", notes: rendering === word ? "Nama dipertahankan sesuai aslinya" : "Nama tempat masa kini" });
   }
   return entries;
 }
@@ -267,13 +269,14 @@ const ENGLISH_STOPWORDS = new Set(
   ),
 );
 
+/** enHits counts leftover source language: English, or Dutch for the books translated from it. */
 export function languageScores(text: string): { idHits: number; enHits: number; words: number } {
   const words = text.toLowerCase().match(/[a-zà-ÿ’']+/g) ?? [];
   let idHits = 0;
   let enHits = 0;
   for (const w of words) {
     if (HALF_WORDS.has(w)) idHits++;
-    else if (ENGLISH_STOPWORDS.has(w)) enHits++;
+    else if (ENGLISH_STOPWORDS.has(w) || DUTCH_FUNCTION_WORDS.has(w)) enHits++;
   }
   return { idHits, enHits, words: words.length };
 }

@@ -1,5 +1,5 @@
 import Link from "@/components/Link";
-import { getGenreCounts, getStats, listCuratedQueue, listPopularPublished } from "@/lib/catalogue";
+import { getGenreCounts, getStats, listCuratedQueue, listPopularPublished, searchCatalogue } from "@/lib/catalogue";
 import { ProgressBar, StatusBadge } from "@/components/BookBits";
 import { BookCover } from "@/components/BookCover";
 import { estimateWork, formatNumber } from "@/lib/format";
@@ -8,11 +8,12 @@ import { CTA_LABEL } from "@/lib/config";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [stats, popular, queue, genres] = await Promise.all([
+  const [stats, popular, queue, genres, nusantara] = await Promise.all([
     getStats(),
     listPopularPublished(6),
     listCuratedQueue(6),
     getGenreCounts(),
+    searchCatalogue({ collection: "nusantara", perPage: 6 }),
   ]);
 
   return (
@@ -129,6 +130,31 @@ export default async function HomePage() {
             </div>
           )}
         </div>
+
+        {nusantara.items.length ? (
+          <div className="section">
+            <h2 className="section-title">
+              Nusantara
+              <Link className="more" href="/katalog?koleksi=nusantara">
+                Semua {nusantara.total} buku →
+              </Link>
+            </h2>
+            <p className="small muted">Buku tentang Indonesia, dari surat-surat Kartini sampai Max Havelaar.</p>
+            <ul className="cover-shelf">
+              {nusantara.items.map((w) => {
+                const t = w.officialTitle || w.title;
+                return (
+                  <li key={w.id}>
+                    <Link href={`/buku/${w.slug}`} className="shelf-card">
+                      <BookCover id={w.id} title={t} author={w.author} primaryGenre={w.primaryGenre} size="md" />
+                      <span className="shelf-title">{t}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
 
         <div className="section">
           <h2 className="section-title">

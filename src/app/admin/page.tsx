@@ -417,7 +417,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                                           <tbody>
                                             {s.source.map((p) => (
                                               <tr key={p.id}>
-                                                <td lang="en">{p.text}</td>
+                                                <td>{p.text}</td>
                                                 <td>{s.translated?.find((x) => x.id === p.id)?.text ?? "-"}</td>
                                               </tr>
                                             ))}
@@ -764,7 +764,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <h3 style={{ marginTop: 14 }}>Tambah istilah</h3>
             <form action={glossaryAction} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <input type="hidden" name="workId" value={glossaryWork.id} />
-              <input type="text" name="term" placeholder="istilah sumber (Inggris)" required style={{ padding: "5px 8px", border: "1px solid #a9a48c", font: "inherit" }} />
+              <input type="text" name="term" placeholder="istilah sumber" required style={{ padding: "5px 8px", border: "1px solid #a9a48c", font: "inherit" }} />
               <input type="text" name="rendering" placeholder="padanan Indonesia" required style={{ padding: "5px 8px", border: "1px solid #a9a48c", font: "inherit" }} />
               <button className="btn btn-secondary btn-small" type="submit">Tambah</button>
             </form>

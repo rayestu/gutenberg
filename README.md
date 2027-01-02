@@ -30,6 +30,8 @@ Kami hanya menghitung buku yang aman diterbitkan di Indonesia: semua pencipta ya
 | Masih dilindungi | 8.454 |
 | Belum jelas, menunggu tinjauan | 15.780 |
 
+Di luar tabel itu ada 25 buku berbahasa Belanda tentang sejarah dan kehidupan di Indonesia, misalnya surat-surat Kartini dan *Max Havelaar*. Ini satu-satunya pengecualian bahasa; daftarnya ada di `src/lib/nusantara.ts` dan dimuat dengan `bun run ingest --only-dutch`.
+
 Penyaringan ini otomatis berdasarkan metadata katalog, bukan nasihat hukum.
 
 ## Menjalankan secara lokal

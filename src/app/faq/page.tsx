@@ -43,7 +43,8 @@ export default async function FaqPage() {
         <div className="faq-item" id="jumlah">
           <h2>Project Gutenberg punya hampir 80 ribu buku. Kenapa di sini hanya {formatNumber(stats.eligible)}?</h2>
           <p>
-            Angka kami hanya menghitung buku berbahasa Inggris atau Indonesia yang aman diterbitkan di Indonesia. Dari katalog
+            Angka kami hanya menghitung buku berbahasa Inggris atau Indonesia yang aman diterbitkan di Indonesia, ditambah beberapa buku
+            berbahasa Belanda tentang <Link href="/katalog?koleksi=nusantara">sejarah Indonesia</Link>. Dari katalog
             Project Gutenberg, kami tidak memasukkan rekaman audio, buku berbahasa lain, dan edisi ganda dari buku yang sama.
             Sisanya {formatNumber(stats.eligible + stats.ineligible + stats.needsReview)} buku, dan di antaranya:
           </p>

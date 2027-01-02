@@ -15,7 +15,7 @@ Kamu membantu seorang kontributor menerjemahkan buku klasik domain publik dari P
    - `<chunk_id>.json` — template terjemahan yang harus kamu isi.
 3. Terjemahkan semua paragraf di `<chunk_id>.json`:
    - Satu paragraf sumber → tepat satu paragraf terjemahan, `id` dan urutan sama persis. Jangan menambah, menghapus, menggabung, memecah, atau menggeser paragraf.
-   - Terjemahkan seluruh prosa, judul, dialog, dan keterangan. Jangan meninggalkan kalimat Inggris.
+   - Terjemahkan seluruh prosa, judul, dialog, dan keterangan. Jangan meninggalkan kalimat dalam bahasa sumber (Inggris, atau Belanda untuk buku tentang Indonesia).
    - Wajib memakai padanan glosarium persis seperti yang diberikan (`term → rendering`); ejaan nama karakter/tempat tidak boleh diubah. Nama diri yang tidak ada di glosarium dipertahankan.
    - Pertahankan makna, nada, register, ironi, dan citraan. Terjemahkan idiom dengan padanan alami, bukan literal.
    - Angka, tanggal, dan ukuran harus cocok dengan sumber; pertahankan angka sebagai digit bila sumber memakai digit.

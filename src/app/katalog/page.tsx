@@ -4,6 +4,7 @@ import { getGenreCounts, searchCatalogue } from "@/lib/catalogue";
 import { CatalogueList } from "@/components/CatalogueList";
 import { formatNumber } from "@/lib/format";
 import { genreName } from "@/lib/genres";
+import { NUSANTARA_NAME } from "@/lib/nusantara";
 
 export const dynamic = "force-dynamic";
 
@@ -37,18 +38,19 @@ export default async function KatalogPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const q = one(sp, "q").slice(0, 80);
   const genre = one(sp, "genre");
+  const koleksi = one(sp, "koleksi") === "nusantara" ? "nusantara" : "";
   const status = one(sp, "status") || "semua";
   const sort = one(sp, "sort") || "populer";
   const page = Math.max(1, Number(one(sp, "page") || 1) || 1);
 
   const [res, genres] = await Promise.all([
-    searchCatalogue({ q, genre: genre || undefined, status, sort, page, perPage: 20 }),
+    searchCatalogue({ q, genre: genre || undefined, collection: koleksi || undefined, status, sort, page, perPage: 20 }),
     getGenreCounts(),
   ]);
 
   const buildUrl = (patch: Record<string, string | number | null>) => {
     const params = new URLSearchParams();
-    const base: Record<string, string> = { q, genre, status, sort, page: page > 1 ? String(page) : "" };
+    const base: Record<string, string> = { q, genre, koleksi, status, sort, page: page > 1 ? String(page) : "" };
     for (const [k, v] of Object.entries({ ...base, ...patch })) {
       if (v === null || v === undefined) continue;
       const s = String(v);
@@ -79,6 +81,11 @@ export default async function KatalogPage({ searchParams }: { searchParams: Prom
               ) : null}
               .
             </>
+          ) : koleksi ? (
+            <>
+              <strong>{NUSANTARA_NAME}</strong>: {formatNumber(res.total)} buku tentang Indonesia, sebagian langsung dari teks asli
+              Belanda. Banyak yang ditulis dari sudut pandang penjajah; bacalah sebagai sumber sejarah.
+            </>
           ) : activeGenreName ? (
             <>
               Genre <strong>{activeGenreName}</strong>: {formatNumber(res.total)} buku.
@@ -92,13 +99,20 @@ export default async function KatalogPage({ searchParams }: { searchParams: Prom
         </p>
 
         <div className="genre-strip" aria-label="Genre">
-          <Link href={buildUrl({ genre: null, page: null })} className={`genre-chip${!genre ? " active" : ""}`}>
+          <Link href={buildUrl({ genre: null, koleksi: null, page: null })} className={`genre-chip${!genre && !koleksi ? " active" : ""}`}>
             Semua genre
+          </Link>
+          <Link
+            href={buildUrl({ koleksi: koleksi ? null : "nusantara", genre: null, page: null })}
+            className={`genre-chip${koleksi ? " active" : ""}`}
+            title="Buku tentang Indonesia"
+          >
+            {NUSANTARA_NAME}
           </Link>
           {genres.map((g) => (
             <Link
               key={g.slug}
-              href={buildUrl({ genre: g.slug, page: null })}
+              href={buildUrl({ genre: g.slug, koleksi: null, page: null })}
               className={`genre-chip${genre === g.slug ? " active" : ""}`}
               title={g.description}
             >
@@ -109,6 +123,7 @@ export default async function KatalogPage({ searchParams }: { searchParams: Prom
         </div>
 
         <form className="filter-bar" action="/katalog" method="get" role="search">
+          {koleksi ? <input type="hidden" name="koleksi" value={koleksi} /> : null}
           <label className="grow">
             Cari judul atau penulis
             <input type="search" name="q" defaultValue={q} placeholder="mis. Sherlock atau Austen" />
@@ -156,7 +171,7 @@ export default async function KatalogPage({ searchParams }: { searchParams: Prom
               : `Menampilkan ${(res.page - 1) * res.perPage + 1}–${Math.min(res.page * res.perPage, res.total)} dari ${formatNumber(res.total)} buku`}
             {res.pages > 1 ? ` · halaman ${res.page} dari ${res.pages}` : ""}
           </span>
-          {(q || genre || status !== "semua" || sort !== "populer") && (
+          {(q || genre || koleksi || status !== "semua" || sort !== "populer") && (
             <Link href="/katalog">Hapus semua filter</Link>
           )}
         </div>

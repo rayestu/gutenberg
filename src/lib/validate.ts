@@ -266,11 +266,11 @@ export function validateChunk(input: {
       pushIssue(
         errors,
         "not_indonesian",
-        `Terdeteksi ${scores.idHits} kata fungsi Indonesia dan ${scores.enHits} kata fungsi Inggris dari ${scores.words} kata. Pastikan seluruh teks diterjemahkan ke Bahasa Indonesia.`,
+        `Terdeteksi ${scores.idHits} kata fungsi Indonesia dan ${scores.enHits} kata fungsi bahasa sumber dari ${scores.words} kata. Pastikan seluruh teks diterjemahkan ke Bahasa Indonesia.`,
       );
     }
   } else if (scores.enHits > scores.idHits && scores.enHits >= 2) {
-    pushIssue(warnings, "not_indonesian", "Teks sangat pendek dan terlihat masih berbahasa Inggris.");
+    pushIssue(warnings, "not_indonesian", "Teks sangat pendek dan terlihat masih berbahasa sumber.");
   }
 
   // --- Truncation -----------------------------------------------------------

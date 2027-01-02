@@ -15,7 +15,7 @@ if (onlyIds) {
   works = await q(`select id, slug, title from works where id = any($1::int[]) order by id`, [onlyIds]);
 } else if (args.includes("--all-eligible")) {
   works = await q(
-    `select id, slug, title from works where rights_status = 'eligible' and language in ('en','id') order by popularity_rank asc nulls last, id limit ${Number.isFinite(limit) ? limit : 100000}`,
+    `select id, slug, title from works where rights_status = 'eligible' and language in ('en','id','nl') order by popularity_rank asc nulls last, id limit ${Number.isFinite(limit) ? limit : 100000}`,
   );
 } else {
   works = await q(
