@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { dropSavedPages, servePage } from "../cloudflare/pages";
+import { dropSavedPages, movedPage, servePage } from "../cloudflare/pages";
+
+// Two saves in one test can land in the same millisecond; real saves are seconds apart.
+let tick = 0;
 
 function setup() {
   const store = new Map<string, { bytes: ArrayBuffer; uploaded: Date; customMetadata: Record<string, string> }>();
@@ -12,7 +15,7 @@ function setup() {
       },
       head: async (k: string) => store.get(k) ?? null,
       put: async (k: string, v: ArrayBuffer | string, o?: { customMetadata: Record<string, string> }) =>
-        void store.set(k, { bytes: typeof v === "string" ? new TextEncoder().encode(v).buffer as ArrayBuffer : v, uploaded: new Date(), customMetadata: {}, ...o }),
+        void store.set(k, { bytes: typeof v === "string" ? new TextEncoder().encode(v).buffer as ArrayBuffer : v, uploaded: new Date(Date.now() + ++tick), customMetadata: {}, ...o }),
     },
   };
   const pending: Promise<unknown>[] = [];
@@ -100,5 +103,28 @@ describe("saved pages", () => {
   it("leaves admin, API calls and personal links to the app", async () => {
     const t = setup();
     for (const p of ["/admin", "/api/search?q=a", "/patungan?buku=1", "/api/download/x/epub"]) expect(await t.get(p)).toBeNull();
+  });
+});
+
+describe("old workers.dev address", () => {
+  const app = "https://buku.contoh.id";
+  const at = (url: string, init?: RequestInit) => movedPage(new Request(url, init), app);
+
+  it("sends readers to the same page on the new domain", () => {
+    const res = at("https://buku.orang.workers.dev/katalog?q=austen");
+    expect(res?.status).toBe(301);
+    expect(res?.headers.get("location")).toBe("https://buku.contoh.id/katalog?q=austen");
+    expect(at("https://buku.orang.workers.dev//jahat.id/x")?.headers.get("location")).toMatch(/^https:\/\/buku\.contoh\.id\//);
+  });
+
+  it("moves plain http to https", () => {
+    expect(at("http://buku.contoh.id/faq")?.headers.get("location")).toBe("https://buku.contoh.id/faq");
+  });
+
+  it("leaves the API, form posts and the new domain alone", () => {
+    expect(at("https://buku.orang.workers.dev/api/mcp")).toBeNull();
+    expect(at("https://buku.orang.workers.dev/admin", { method: "POST" })).toBeNull();
+    expect(at("https://buku.contoh.id/katalog")).toBeNull();
+    expect(movedPage(new Request("https://buku.orang.workers.dev/"), undefined)).toBeNull();
   });
 });

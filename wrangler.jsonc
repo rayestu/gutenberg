@@ -5,6 +5,9 @@
   "main": "cloudflare/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "routes": [{ "pattern": "buku-klasik-gratis.rayestu.com", "custom_domain": true }],
+  // Stays on: contributors who set up their assistant before the move still use the old address.
+  "workers_dev": true,
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "buku-klasik-gratis" }],
   // Create with: wrangler hyperdrive create … --caching-disabled, then paste the id. See docs/supabase-r2.md.
@@ -16,5 +19,5 @@
   // HEAVY_WORK=github: preparing, checking and building books runs in GitHub Actions
   // (.github/workflows/pekerjaan.yml) because the free plan allows 10 ms of CPU.
   // Public values only. Secrets: wrangler secret put ADMIN_PASSWORD, GITHUB_JOBS_TOKEN
-  "vars": { "APP_URL": "https://buku-klasik-gratis.rayestu.workers.dev", "ADMIN_USERNAME": "admin", "HEAVY_WORK": "github" }
+  "vars": { "APP_URL": "https://buku-klasik-gratis.rayestu.com", "ADMIN_USERNAME": "admin", "HEAVY_WORK": "github" }
 }

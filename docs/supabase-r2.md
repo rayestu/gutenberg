@@ -142,7 +142,7 @@ bun run sources
 
 7. Buka **Metrics** di dashboard Worker dan pastikan `Exceeded CPU limit` tetap nol atau sangat jarang.
 
-Pakai domain sendiri kalau ada: halaman buku dan hasil filter katalog hanya disimpan di cache Cloudflare pada domain sendiri, tidak di `workers.dev`.
+Situs ini tayang di `https://buku-klasik-gratis.rayestu.com` (`routes` di `wrangler.jsonc`). Halaman di alamat `workers.dev` dialihkan ke sana, sedangkan `/api` tetap dilayani di kedua alamat. Pakai domain sendiri kalau ada: halaman buku dan hasil filter katalog hanya disimpan di cache Cloudflare pada domain sendiri, tidak di `workers.dev`.
 
 ### Setelah buku selesai diterjemahkan
 

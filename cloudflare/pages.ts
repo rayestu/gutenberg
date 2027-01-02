@@ -36,10 +36,25 @@ export interface PagesEnv {
     put(key: string, value: ArrayBuffer | string, opts?: { customMetadata: Record<string, string> }): Promise<unknown>;
   };
   CF_VERSION?: { id: string };
+  APP_URL?: string;
 }
 export interface Ctx {
   waitUntil(p: Promise<unknown>): void;
 }
+/** Pages on the old workers.dev address live on our own domain now. The API keeps answering on both,
+ *  so assistants and claim scripts that were set up before the move go on working.
+ *  Plain http on our domain goes to https. */
+export function movedPage(req: Request, appUrl: string | undefined): Response | null {
+  const url = new URL(req.url);
+  if (!appUrl) return null;
+  const app = new URL(appUrl);
+  const old = url.hostname.endsWith(".workers.dev") && url.hostname !== app.hostname;
+  const insecure = url.hostname === app.hostname && app.protocol === "https:" && url.protocol === "http:";
+  if (!old && !insecure) return null;
+  if ((req.method !== "GET" && req.method !== "HEAD") || /^\/(api|_next)\//.test(url.pathname)) return null;
+  return Response.redirect(app.origin + url.pathname + url.search, 301);
+}
+
 type Render = (req: Request) => Promise<Response>;
 
 function reply(body: BodyInit | null, type: string, state: string, status = 200): Response {
