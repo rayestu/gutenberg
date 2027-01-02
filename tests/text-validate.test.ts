@@ -79,6 +79,13 @@ describe("chunking and glossary", () => {
     expect(terms.length).toBeLessThanOrEqual(10);
   });
 
+  it("does not mistake a capitalised \"Let\" for a name", () => {
+    const paras = [{ id: "p0001", text: "Alice sighed. Let me see. Alice ran. Let me think. Alice sat. Let me go. Then Alice slept." }];
+    const terms = buildGlossary(paras, "Alice").map((e) => e.term);
+    expect(terms).toContain("Alice");
+    expect(terms).not.toContain("Let");
+  });
+
   it("detects Indonesian vs English function words", () => {
     const id = languageScores("Itu adalah hari yang cerah dan dingin di bulan April karena semua orang sudah pergi ke pasar.");
     expect(id.idHits).toBeGreaterThan(4);
