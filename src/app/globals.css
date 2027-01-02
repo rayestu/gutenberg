@@ -328,7 +328,6 @@ p { margin: 0 0 0.85em; }
 .pick-row .p-main { flex: 1; min-width: 0; }
 .pick-row .p-title { font-weight: bold; font-family: var(--serif); font-size: 0.97rem; }
 .pick-row .p-sub { font-size: 0.82rem; color: var(--muted); }
-.pick-row.disabled { color: #777; }
 .selected-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid #a9c0cb;

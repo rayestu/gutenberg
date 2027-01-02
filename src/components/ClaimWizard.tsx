@@ -102,7 +102,7 @@ export function ClaimWizard({
     setSearching(true);
     setSearchError(null);
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=14`, { cache: "no-store" });
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&status=tersedia&limit=14`, { cache: "no-store" });
       const data = await res.json();
       if (seq !== reqSeq.current) return;
       if (!res.ok || !data.ok) {
@@ -336,7 +336,7 @@ export function ClaimWizard({
             <section className="wizard-step">
               <h2>Langkah 1: Pilih buku</h2>
               <p className="hint">
-                Cari judul atau penulis, lalu pilih. Buku yang sedang dikerjakan atau sudah terbit tidak bisa dipilih.
+                Cari judul atau penulis, lalu pilih. Yang tampil hanya buku yang masih tersedia.
               </p>
               <div className="choice-grid" style={{ marginBottom: 12 }}>
                 {(["single", "multi"] as Mode[]).map((m) => (
@@ -357,7 +357,7 @@ export function ClaimWizard({
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="mis. Sherlock atau Austen"
+                  placeholder="mis. Moby-Dick atau Mark Twain"
                   autoComplete="off"
                 />
               </label>
@@ -381,32 +381,33 @@ export function ClaimWizard({
                 ) : null}
                 {!searchError && results.length === 0 && !searching ? (
                   <p className="small muted" style={{ padding: 10, margin: 0 }}>
-                    Tidak ada hasil. Coba kata kunci lain.
+                    {query.trim() ? (
+                      <>
+                        Tidak ada buku tersedia yang cocok. Mungkin sudah terbit atau sedang diterjemahkan:{" "}
+                        <Link href={`/katalog?q=${encodeURIComponent(query.trim())}`}>cari di katalog</Link>.
+                      </>
+                    ) : (
+                      "Belum ada buku yang tersedia saat ini."
+                    )}
                   </p>
                 ) : null}
                 {results.map((it) => {
                   const isSel = selectedIds.has(it.id);
                   return (
-                    <div key={it.id} className={`pick-row${it.selectable ? "" : " disabled"}`}>
+                    <div key={it.id} className="pick-row">
                       <div className="p-main">
                         <div className="p-title">
-                          {it.selectable ? (
-                            <Link href={`/buku/${it.slug}`} target="_blank" rel="noopener">
-                              {displayTitle(it)}
-                            </Link>
-                          ) : (
-                            displayTitle(it)
-                          )}
+                          <Link href={`/buku/${it.slug}`} target="_blank" rel="noopener">
+                            {displayTitle(it)}
+                          </Link>
                         </div>
                         <div className="p-sub">
                           {it.author}
                           {it.genre ? ` · ${it.genre}` : ""}
-                          {it.selectable || !it.reason ? ` · ${it.statusLabel}` : ""}
-                          {it.selectable && it.chunkCount
+                          {it.chunkCount
                             ? ` · ${it.chunkCount} bagian, ± ${formatNum(it.tokenEstimate ?? it.chunkCount * 4500)} token`
                             : ""}
                         </div>
-                        {!it.selectable && it.reason ? <div className="p-sub">{it.reason}</div> : null}
                       </div>
                       <button
                         type="button"
@@ -415,7 +416,7 @@ export function ClaimWizard({
                         onClick={() => togglePick(it)}
                         aria-pressed={isSel}
                       >
-                        {isSel ? "Dipilih ✓" : it.selectable ? "Pilih" : "Tidak tersedia"}
+                        {isSel ? "Dipilih ✓" : "Pilih"}
                       </button>
                     </div>
                   );
@@ -428,8 +429,8 @@ export function ClaimWizard({
               </div>
               <p className="small muted" style={{ margin: "4px 0 0" }}>
                 {query.trim()
-                  ? `${formatNum(total)} buku cocok.`
-                  : `Ini buku terpopuler. Ketik untuk mencari di ${formatNum(total)} buku.`}
+                  ? `${formatNum(total)} buku tersedia yang cocok.`
+                  : `Ini buku terpopuler yang masih tersedia. Ketik untuk mencari di ${formatNum(total)} buku.`}
               </p>
             </section>
 

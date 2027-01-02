@@ -42,9 +42,9 @@ export default async function PatunganPage({
   const modeRaw = Array.isArray(sp.mode) ? sp.mode[0] : sp.mode;
   const initialMode = modeRaw === "multi" ? "multi" : "single";
 
-  // Preload the most popular eligible books on the server so the picker is
+  // Preload the most popular available books on the server so the picker is
   // usable immediately, even before client JS hydrates on a cold dev compile.
-  const popular = await searchCatalogue({ q: "", status: "semua", sort: "populer", perPage: 14, page: 1 });
+  const popular = await searchCatalogue({ q: "", status: "tersedia", sort: "populer", perPage: 14, page: 1 });
   const initialResults = popular.items.map(toPick);
   const initialTotal = popular.total;
 
