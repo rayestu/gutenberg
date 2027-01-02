@@ -12,7 +12,7 @@ import { runQaForWork } from "../src/lib/qa";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { getNextChunk, submitChunk } from "../src/lib/pipeline";
-import { getWorkCard } from "../src/lib/catalogue";
+import { getWorkCard, listRandomAvailable } from "../src/lib/catalogue";
 import { computeCreditSnapshot } from "../src/lib/credit";
 import { buildDraft, evaluatePublishGate, getPublication, openPublicationFile, publishWork, rebuildPublication, unpublishWork } from "../src/lib/build";
 
@@ -527,6 +527,17 @@ describe("claims, leases, resume and credit (DB integration)", () => {
     await new Promise((r) => setTimeout(r, 80));
     expect(await sharedRateLimit(short, 1, 50)).toBe(true);
     await q(`delete from rate_limits where key = any($1)`, [[sha256Hex(key), sha256Hex(short)]]);
+  });
+
+  it("picks random books only from the ones still available, without repeats", async (ctx) => {
+    if (!dbAvailable) return ctx.skip();
+    const ids = [await makeWork(1, "acak1"), await makeWork(1, "acak2"), await makeWork(1, "acak3")];
+    await q(`update works set status = 'claimed' where id = $1`, [ids[0]]);
+    const two = await listRandomAvailable(2);
+    expect(new Set(two.map((w) => w.id)).size).toBe(2);
+    const many = await listRandomAvailable(200);
+    expect(many.every((w) => w.selectable)).toBe(true);
+    expect(many.map((w) => w.id)).not.toContain(ids[0]);
   });
 
   it("has row level security on every table", async (ctx) => {

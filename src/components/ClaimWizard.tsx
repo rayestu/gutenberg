@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/Link";
 import { CopyButton } from "./CopyButton";
-import { MAX_BOOKS_PER_CLAIM } from "@/lib/limits";
+import { MAX_BOOKS_PER_CLAIM, RANDOM_POOL } from "@/lib/limits";
 
 export interface PickItem {
   id: number;
@@ -96,6 +96,10 @@ export function ClaimWizard({
   const [result, setResult] = useState<ClaimOk | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
   const reqSeq = useRef(0);
+  const [autoCount, setAutoCount] = useState(3);
+  const [autoBusy, setAutoBusy] = useState(false);
+  const [autoNote, setAutoNote] = useState<string | null>(null);
+  const autoSeq = useRef(0);
 
   const runSearch = useCallback(async (q: string) => {
     const seq = ++reqSeq.current;
@@ -130,6 +134,7 @@ export function ClaimWizard({
 
   function togglePick(item: PickItem) {
     if (!item.selectable) return;
+    setAutoNote(null);
     setSubmitError(null);
     setConflicts([]);
     if (mode === "single") {
@@ -143,11 +148,44 @@ export function ClaimWizard({
     });
   }
 
+  /** Fill the selection with the next books in the queue, or with random ones. */
+  async function autoPick(from: "antrean" | "acak") {
+    const seq = ++autoSeq.current;
+    setAutoBusy(true);
+    setAutoNote(null);
+    setSubmitError(null);
+    setConflicts([]);
+    try {
+      const res = await fetch(`/api/search?status=tersedia&limit=${autoCount}${from === "acak" ? "&acak=1" : ""}`, { cache: "no-store" });
+      const data = await res.json();
+      if (seq !== autoSeq.current) return;
+      if (!res.ok || !data.ok) {
+        setAutoNote(data.message || "Gagal memilihkan buku. Coba lagi.");
+        return;
+      }
+      const items = (data.items as PickItem[]).filter((it) => it.selectable);
+      setSelected(items);
+      setAutoNote(
+        items.length < autoCount
+          ? `Hanya ${items.length} buku yang tersedia saat ini.`
+          : `${items.length} buku dipilih${from === "acak" ? ". Tekan lagi untuk mengacak ulang." : " dari urutan antrean."}`,
+      );
+    } catch {
+      if (seq === autoSeq.current) setAutoNote("Tidak dapat terhubung ke server. Coba lagi.");
+    } finally {
+      if (seq === autoSeq.current) setAutoBusy(false);
+    }
+  }
+
   function removePick(id: number) {
+    setAutoNote(null);
     setSelected((prev) => prev.filter((p) => p.id !== id));
   }
 
   function switchMode(next: Mode) {
+    autoSeq.current++; // a pick still loading must not land in the other mode
+    setAutoBusy(false);
+    setAutoNote(null);
     setMode(next);
     setSubmitError(null);
     setConflicts([]);
@@ -319,6 +357,7 @@ export function ClaimWizard({
                 onClick={() => {
                   setResult(null);
                   setSelected([]);
+                  setAutoNote(null);
                   setLicence(false);
                   setQuery("");
                   runSearch("");
@@ -350,17 +389,35 @@ export function ClaimWizard({
                 ))}
               </div>
 
-              <label className="field" htmlFor="pick-search">
-                <span className="flabel">Cari buku</span>
-                <input
-                  id="pick-search"
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="mis. Moby-Dick atau Mark Twain"
-                  autoComplete="off"
-                />
-              </label>
+              {mode === "multi" ? (
+                <div className="auto-pick" role="group" aria-labelledby="auto-pick-title">
+                  <h3 id="auto-pick-title">Pilihkan untukku</h3>
+                  <div className="auto-pick-row">
+                    <label htmlFor="auto-count">Jumlah buku</label>
+                    <select id="auto-count" value={autoCount} onChange={(e) => setAutoCount(Number(e.target.value))}>
+                      {Array.from({ length: MAX_BOOKS_PER_CLAIM - 1 }, (_, i) => i + 2).map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="auto-pick-row">
+                    <button type="button" className="btn btn-secondary" disabled={autoBusy} onClick={() => autoPick("antrean")}>
+                      {autoCount} berikutnya di antrean
+                    </button>
+                    <button type="button" className="btn btn-secondary" disabled={autoBusy} onClick={() => autoPick("acak")}>
+                      {autoCount} buku acak
+                    </button>
+                  </div>
+                  <p className="small muted" role="status">
+                    {autoNote ??
+                      (selected.length
+                        ? "Ini akan mengganti buku yang sudah kamu pilih."
+                        : `Buku acak diambil dari ${RANDOM_POOL} buku terpopuler yang masih tersedia.`)}
+                  </p>
+                </div>
+              ) : null}
               {selected.length > 0 ? (
                 <div className="selected-chips" aria-label="Buku terpilih">
                   {selected.map((s) => (
@@ -373,6 +430,18 @@ export function ClaimWizard({
                   ))}
                 </div>
               ) : null}
+
+              <label className="field" htmlFor="pick-search">
+                <span className="flabel">{mode === "multi" ? "Atau cari sendiri" : "Cari buku"}</span>
+                <input
+                  id="pick-search"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="mis. Moby-Dick atau Mark Twain"
+                  autoComplete="off"
+                />
+              </label>
               <div className="pick-list" aria-busy={searching}>
                 {searchError ? (
                   <div className="error-box" style={{ margin: 8 }}>

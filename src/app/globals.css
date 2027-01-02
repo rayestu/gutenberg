@@ -322,6 +322,13 @@ p { margin: 0 0 0.85em; }
 .choice .cname { font-weight: bold; font-size: 0.97rem; }
 .choice .cdesc { display: block; font-size: 0.85rem; color: #444; margin-top: 4px; }
 
+.auto-pick { border: 1px solid var(--border-soft); background: #fbfaf5; padding: 11px 13px; margin-bottom: 12px; }
+.auto-pick h3 { margin: 0 0 8px; font-size: 1rem; }
+.auto-pick p { margin: 0; }
+.auto-pick-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 0.9rem; }
+.auto-pick-row .btn { flex: 1 1 200px; }
+.auto-pick select { padding: 6px 9px; border: 1px solid #a9a48c; font: inherit; background: #fff; border-radius: 0; }
+
 .pick-list { border: 1px solid var(--border-soft); margin: 8px 0 4px; max-height: 340px; overflow: auto; background: #fff; }
 .pick-row { display: flex; gap: 10px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--border-soft); font-size: 0.9rem; }
 .pick-row:nth-child(even) { background: var(--row-alt); }

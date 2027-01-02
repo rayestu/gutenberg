@@ -1,3 +1,4 @@
+import { RANDOM_POOL } from "./limits";
 import { q, one } from "./db";
 import { displayAuthor } from "./bookdata";
 import { yearLabel } from "./format";
@@ -228,6 +229,22 @@ export async function searchCatalogue(params: CatalogueParams): Promise<{ items:
     args,
   );
   return { items: rows.map(mapCard), total, page: pageClamped, perPage, pages };
+}
+
+/** Random picks for people who do not mind which book they get. Drawn from the most
+ *  popular available books, so nobody is handed an obscure pamphlet by surprise. */
+export async function listRandomAvailable(limit: number): Promise<WorkCard[]> {
+  const rows = await q<RawCard>(
+    `${CARD_SELECT} where w.id in (
+       select p.id from (
+         select w.id from works w
+          where w.rights_status = 'eligible' and w.language in ('en','id') and w.status = 'available'
+          order by ${SORT_SQL.populer} limit ${RANDOM_POOL}
+       ) p order by random() limit $1
+     ) order by random()`,
+    [limit],
+  );
+  return rows.map(mapCard);
 }
 
 export async function getWorkCard(workId: number): Promise<WorkCard | null> {
