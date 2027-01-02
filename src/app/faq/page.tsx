@@ -260,8 +260,13 @@ export default async function FaqPage() {
         <div className="faq-item">
           <h2>Apakah ada biaya atau iklan?</h2>
           <p>
-            Tidak. Tidak ada pembayaran, donasi, iklan, atau penjualan data. Biaya operasional kecil (hosting dan QA) ditanggung
-            pengelola proyek.
+            Tidak. Semua buku gratis dibaca dan diunduh, tanpa iklan dan tanpa penjualan data. Saat ini biaya operasional (hosting
+            dan pemeriksaan kualitas) ditanggung pengelola proyek.
+          </p>
+          <p>
+            Ke depannya kami mungkin membuka donasi sukarela untuk membantu biaya menjalankan dan merawat situs, serta untuk
+            membiayai penerjemahan lebih banyak buku. Kalau donasi dibuka, semua buku tetap gratis untuk semua orang, baik yang
+            berdonasi maupun tidak.
           </p>
         </div>
       </section>
