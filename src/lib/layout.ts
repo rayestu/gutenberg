@@ -2,7 +2,7 @@
 // work units for the translators and may start or end anywhere, so chapters are
 // found in the paragraphs themselves, by their source text (Dutch headings are read as English ones).
 import type { BookData } from "./bookdata";
-import { DUTCH_IMPRINT_RE, englishHeading } from "./dutch";
+import { DUTCH_IMPRINT_RE, englishHeading, isDutchHeadingLine } from "./dutch";
 
 export interface Block {
   kind: "text" | "subheading" | "center";
@@ -25,6 +25,8 @@ interface Para {
   listed?: boolean;
   /** An illustration stood between this paragraph and the one before it. */
   afterPicture?: boolean;
+  /** Translated heading lines that lead up to this one ("…, set down in a note entitled:"). */
+  lead?: string;
 }
 
 const ONES = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
@@ -126,6 +128,20 @@ function dropPictures(paras: Para[]): Para[] {
   return out;
 }
 
+/** Joins a heading printed over several lines, each but the last ending in a comma or colon. */
+function joinHeadingLines(paras: Para[]): Para[] {
+  const out: Para[] = [];
+  const caps = (p: Para | undefined) => Boolean(p && p.heading && p.src.length <= 120 && p.src === p.src.toUpperCase() && /\p{L}/u.test(p.src));
+  for (let i = 0; i < paras.length; i++) {
+    let j = i;
+    while (caps(paras[j]) && /[,:]$/.test(paras[j].src.trim()) && caps(paras[j + 1])) j++;
+    if (j === i) out.push(paras[i]);
+    else out.push({ ...paras[j], src: paras[j].src.replace(/[!?]+$/, ""), lead: paras.slice(i, j).map((p) => p.tr).join(" ") });
+    i = j;
+  }
+  return out;
+}
+
 /** A title as the table of contents would list it: short and capitalised. */
 function looksListed(src: string, toc: string): boolean {
   if (src.length > 110 || /[,;:]$/.test(src)) return false;
@@ -191,7 +207,7 @@ function titleCase(s: string): string {
 
 /** Remove the full stop and brackets old editions print after a heading. */
 function headingText(s: string): string {
-  const t = tidy(s).replace(/^[[\s]+|[\]\s]+$/g, "").replace(/([^.])\.$/, "$1").replace(/[:—,]$/, "").trim();
+  const t = tidy(s).replace(/\s*\[\d+\]$/, "").replace(/^[[\s]+|[\]\s]+$/g, "").replace(/([^.])\.$/, "$1").replace(/[:—,]$/, "").trim();
   return titleCase(t);
 }
 
@@ -205,7 +221,7 @@ function numberValue(num: string): string | null {
 }
 
 function sectionTitle(p: Para, k: Kind): { title: string; subtitle: string | null } {
-  if (k?.type !== "numbered") return { title: headingText(p.tr) || headingText(p.src), subtitle: null };
+  if (k?.type !== "numbered") return { title: headingText(p.tr) || headingText(p.src), subtitle: p.lead ? headingText(p.lead) : null };
   const src = p.src.replace(/^[[\s]+|[\]\s]+$/g, "");
   const num = NUMBERED_RE.exec(src)![2];
   const label = LABELS[k.word];
@@ -254,7 +270,8 @@ function dropImprint(paras: Para[], book: BookData, first: number): Para[] {
 }
 
 export function layoutBook(book: BookData): Section[] {
-  let paras: Para[] = book.chunks.flatMap((c) => c.paragraphs.map((p) => ({ src: book.work.language === "nl" ? englishHeading(p.source) : p.source, tr: p.translated, heading: Boolean(p.heading) })));
+  let paras: Para[] = book.chunks.flatMap((c) => c.paragraphs.map((p) => ({ src: book.work.language === "nl" ? englishHeading(p.source) : p.source, tr: p.translated, heading: Boolean(p.heading) || (book.work.language === "nl" && isDutchHeadingLine(p.source)) })));
+  if (book.work.language === "nl") paras = joinHeadingLines(paras);
   paras = dropContents(dropPictures(paras));
   const title = plain(book.work.title);
   const surname = plain(book.work.author.split(" ").pop() ?? "");

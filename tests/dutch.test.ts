@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropPrintedIndex, englishHeading } from "../src/lib/dutch";
+import { dropPrintedIndex, englishHeading, isDutchHeadingLine } from "../src/lib/dutch";
 import { layoutBook } from "../src/lib/layout";
 import { buildGlossary, parseParagraphs } from "../src/lib/text";
 import { validateChunk } from "../src/lib/validate";
@@ -38,6 +38,21 @@ describe("Dutch sources", () => {
     expect(validateChunk({ source, translated: source }).errors.map((e) => e.code)).toContain("not_indonesian");
     const ok = [{ id: "p0001", text: "Aku sudah begitu rindu berkenalan dengan seorang gadis modern, gadis yang gagah dan mandiri, yang sepenuhnya mendapat simpatiku, dan yang melangkah cepat menempuh jalan hidupnya sendiri." }];
     expect(validateChunk({ source, translated: ok }).errors).toEqual([]);
+  });
+
+  it("lists every letter and the closing memo, without footnote marks", () => {
+    const lines = ["JAPARA, 25 Mei 1899. (I.)", "Begin 1900. (II.)", "8--9 Augustus 1901. (VIII).[1]"];
+    for (const l of lines) expect(isDutchHeadingLine(l)).toBe(true);
+    for (const l of ["KARTINI.", 'MAX HAVELAAR."', PROSE]) expect(isDutchHeadingLine(l)).toBe(false);
+    const para = (source: string, translated = source) => ({ id: "p", source, translated, heading: false });
+    const memo = [para("NEERGELEGD IN EENE NOTA MET HET OPSCHRIFT:", "DITULIS DALAM SEBUAH NOTA:"), para("GEEF DEN JAVAAN OPVOEDING!", "BERIKANLAH PENDIDIKAN!")];
+    const book = {
+      work: { title: "Een boek", author: "Kartini", language: "nl" },
+      chunks: [{ paragraphs: [...lines.flatMap((l) => [para(l), para(PROSE)]), ...memo, para(PROSE)] }],
+    } as unknown as Parameters<typeof layoutBook>[0];
+    const sections = layoutBook(book);
+    expect(sections.map((s) => s.title)).toEqual(["JAPARA, 25 Mei 1899. (I.)", "Begin 1900. (II.)", "8—9 Augustus 1901. (VIII)", "Berikanlah Pendidikan!"]);
+    expect(sections[3].subtitle).toBe("Ditulis dalam Sebuah Nota");
   });
 
   it("drops a printed index but keeps real text", () => {
